@@ -1,0 +1,18 @@
+# itc-nx (Import Tuner Challenge on the Switch): the package's settings. Copy over renut.toml next to the NRO.
+# Credits: reNut's renderer (masterspike52, reuse permitted), the ultimate base, renut-nx, sa2-nx, NetherSX2_nx,
+# battd_nx, bejeweled3-nx and the zuma ports.
+#
+# Bootstrap build: the renderer and logging only. No picture-changing key is set (a port's own A/B decides those),
+# and no benchmark or diagnostic is on.
+
+# Renut's Direct3D-level renderer on deko3d (the native Switch renderer; no NVK). "" gpu_plugin: the emulated Xenos
+# GPU is not loaded.
+gpu_plugin = ""
+banjo_renderer = "renut"
+renut_gpu_backend = "deko3d"
+masseffect_renderer_native = false
+banjo_renut_smaa_after_ps = "60025B9099AE93EA"
+
+# Logs go to logs/rex/ next to the NRO. Please send them back with a report.
+log_level = "info"
+log_file_writer = true

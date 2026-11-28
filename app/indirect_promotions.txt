@@ -1,1 +1,0 @@
-# Direct call targets promoted from indirect calls (empty before census).

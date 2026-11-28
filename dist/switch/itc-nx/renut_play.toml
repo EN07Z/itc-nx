@@ -1,0 +1,11 @@
+# itc-nx: renut.toml with the render-thread diagnostics off, for playing (the package's renut.toml keeps logs on).
+gpu_plugin = ""
+banjo_renderer = "renut"
+renut_gpu_backend = "deko3d"
+masseffect_renderer_native = false
+
+log_level = "warn"
+log_file_writer = true
+banjo_renut_diag_draw_log_s = 0
+blur_renut_diag_stage_census = false
+blur_renut_diag_batch_census = false

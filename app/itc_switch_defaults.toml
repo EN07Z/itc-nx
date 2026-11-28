@@ -1,0 +1,16 @@
+# itc-nx (Import Tuner Challenge on the Switch): the build's fixed settings, compiled in and applied before the
+# player's renut.toml (app/src/renut_app.h, BuiltInConfig; CMake option ITC_BUILTIN_CONFIG). Only settings that are
+# decided for this port belong here; anything that changes the picture is the player's decision and stays out.
+#
+# Bootstrap: renderer choice and logging only. The port is not yet tuned (docs/itc-notes.md).
+
+# Renut's Direct3D-level renderer on plume's deko3d back end (the base's native Switch renderer; no NVK).
+banjo_renderer = "renut"
+renut_gpu_backend = "deko3d"
+masseffect_renderer_native = false
+gpu_plugin = ""
+banjo_renut_smaa_after_ps = "60025B9099AE93EA"
+
+# Logs go to logs/rex/ next to the NRO; the file writer is a thread of its own so the game never waits for the SD.
+log_level = "info"
+log_file_writer = true

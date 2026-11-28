@@ -1,0 +1,8 @@
+# itc-nx (Import Tuner Challenge on the Switch): the player's settings. Written next to the NRO when there is none,
+# and applied after the build's fixed settings (app/src/renut_app.h, DefaultConfigFile), so a key set here overrides
+# the build for a test run.
+#
+# Bootstrap: no tuning yet. Add keys here, not in the fixed settings, when they change the picture.
+
+log_level = "info"
+log_file_writer = true

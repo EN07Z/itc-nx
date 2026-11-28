@@ -1,0 +1,13 @@
+# itc-nx: the in-run A/B config: 30 s halves, target 1 (banjo_renut_precise_barriers) as a control that changes
+# nothing on the Switch's timeline, so a real target's halves have a same-session baseline. The console's speed drifts
+# a few percent between sessions and after a reboot: never compare across sessions.
+gpu_plugin = ""
+banjo_renderer = "renut"
+renut_gpu_backend = "deko3d"
+masseffect_renderer_native = false
+
+log_level = "info"
+log_file_writer = true
+
+banjo_renut_ab_target = 1
+banjo_renut_ab_s = 30

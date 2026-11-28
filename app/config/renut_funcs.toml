@@ -1,2 +1,6 @@
-# Named functions and function boundaries (generated per game).
+# itc-nx: named functions and function boundaries of Import Tuner Challenge (555307EE).
 [functions]
+# First codegen: tail jumps to addresses outside any discovered function.
+"0x82465418" = { }
+"0x82466418" = { }
+"0x8246AAC8" = { }
