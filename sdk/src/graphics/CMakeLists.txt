@@ -96,9 +96,8 @@ if(REXGLUE_USE_D3D12)
         ${REXGPU_XENOS_D3D12_SOURCES})
 endif()
 
-if(REXGLUE_PLATFORM_SWITCH)
-    # Linked into the executable (gpu_plugin_loader.cpp calls rex_gpu_create
-    # directly); a NRO cannot load plugins at run time.
+if(REXGLUE_PLATFORM_SWITCH OR MINGW)
+    # Linked statically into the executable (gpu_plugin_loader.cpp calls rex_gpu_create directly).
     add_library(rexgpu-xenos STATIC ${REXGPU_XENOS_SOURCES})
 else()
     add_library(rexgpu-xenos SHARED ${REXGPU_XENOS_SOURCES})

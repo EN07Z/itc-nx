@@ -14,7 +14,7 @@
 #include <rex/cvar.h>
 
 #include <plume_vulkan.h>
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
 #include <plume_d3d12.h>
 #endif
 #if defined(__SWITCH__)
@@ -49,7 +49,7 @@ REXCVAR_DEFINE_BOOL(renut_vulkan_debug_layers, false, "Nuts&Bolts/Graphics",
 
 namespace plume {
 std::unique_ptr<RenderInterface> CreateVulkanInterface();
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
 std::unique_ptr<RenderInterface> CreateD3D12Interface();
 #endif
 } // namespace plume
@@ -59,7 +59,7 @@ namespace renut::gpu {
 namespace {
 
 Backend ResolveBackend() {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   return REXCVAR_GET(renut_gpu_backend) == "d3d12" ? Backend::D3D12 : Backend::Vulkan;
 #elif defined(PLUME_DEKO3D) && BANJO_SWITCH_NO_VULKAN
   // banjo-nx (2026-10-20): no Vulkan driver in this Switch build (switch_vulkan_stubs.c): deko3d whatever the config.
@@ -74,7 +74,7 @@ Backend ResolveBackend() {
 #endif
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
 
 // DRED must be switched on before the device exists.
 void EnableDeviceRemovedDiagnostics() {
@@ -296,7 +296,7 @@ std::unique_ptr<plume::RenderInterface> CreateRenderInterface() {
     return plume::CreateDeko3DInterface();
   }
 #endif
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   if (!IsVulkan()) {
     if (REXCVAR_GET(renut_gpu_dred))
       EnableDeviceRemovedDiagnostics();
@@ -328,7 +328,7 @@ bool TextureCreated(const plume::RenderTexture *texture) {
   if (IsDeko3D())
     return static_cast<const plume::Deko3DTexture *>(texture)->valid;
 #endif
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   if (!IsVulkan())
     return static_cast<const plume::D3D12Texture *>(texture)->d3d != nullptr;
 #endif
@@ -378,7 +378,7 @@ bool ReportDeviceLost(plume::RenderDevice *device) {
                "is drawn from here on (plume's messages are in the stderr log)");
     return true;
   }
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   ID3D12Device *d3d = static_cast<plume::D3D12Device *>(device)->d3d;
   if (!d3d)
     return false;
@@ -421,7 +421,7 @@ GpuMemoryUsage QueryGpuMemory(plume::RenderDevice *device) {
     return usage;
   }
 #endif
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   if (!IsVulkan()) {
     IDXGIAdapter1 *adapter = static_cast<plume::D3D12Device *>(device)->adapter;
     IDXGIAdapter3 *adapter3 = nullptr;
@@ -458,7 +458,7 @@ GpuMemoryUsage QueryGpuMemory(plume::RenderDevice *device) {
 }
 
 bool SetBlendConstant(plume::RenderCommandList *cmd, const float rgba[4]) {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   if (!IsVulkan()) {
     ID3D12GraphicsCommandList *d3d = static_cast<plume::D3D12CommandList *>(cmd)->d3d;
     if (!d3d)
@@ -494,7 +494,7 @@ bool GraphicsPipelineCreated(const plume::RenderPipeline *pipeline) {
   if (IsDeko3D())
     return static_cast<const plume::Deko3DGraphicsPipeline *>(pipeline)->valid;
 #endif
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(__MINGW32__)
   if (!IsVulkan())
     return static_cast<const plume::D3D12GraphicsPipeline *>(pipeline)->d3d != nullptr;
 #endif

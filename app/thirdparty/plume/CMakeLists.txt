@@ -73,7 +73,7 @@ if(APPLE)
         plume_apple.mm
         plume_apple.h
     )
-elseif(WIN32)
+elseif(WIN32 AND NOT MINGW)
     list(APPEND PLUME_SOURCES
         plume_d3d12.cpp
         plume_d3d12.h

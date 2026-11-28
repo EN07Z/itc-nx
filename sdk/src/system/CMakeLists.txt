@@ -49,9 +49,9 @@ set(REXSYSTEM_SOURCES
     xex_module.cpp
 )
 
-if(REXGLUE_PLATFORM_SWITCH)
-    # A NRO is a single static executable: no shared libraries, no dlopen.
-    # rexglue_switch_configure_target links it whole into the title.
+if(REXGLUE_PLATFORM_SWITCH OR MINGW)
+    # A NRO cannot load code at run time; on MinGW static linking avoids PE DLL
+    # auto-export filtering of __imp__* symbols and LoaderLock teardown deadlocks.
     add_library(rexruntime STATIC ${REXSYSTEM_SOURCES})
 else()
     add_library(rexruntime SHARED ${REXSYSTEM_SOURCES})
@@ -117,6 +117,9 @@ endif()
 if(WIN32)
     target_link_libraries(rexruntime PRIVATE ws2_32)
     target_link_libraries(rexruntime PUBLIC dxgi dxguid)
+    if(MINGW)
+        target_link_libraries(rexruntime PUBLIC dbghelp)
+    endif()
     target_compile_definitions(rexruntime PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 

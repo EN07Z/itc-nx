@@ -13,6 +13,8 @@
 #include "ui/ui.h"
 
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <string>
 
@@ -26,6 +28,10 @@
 #include <rex/platform/env.h>
 #include <rex/result.h>
 #include <rex/version.h>
+
+#if !defined(_MSC_VER) && defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -117,5 +123,12 @@ int main(int argc, char** argv) {
     rexglue::ui::DoneSummary(elapsed);
   }
   rexglue::ui::Shutdown();
+#if !defined(_MSC_VER)
+  std::fflush(nullptr);
+#if defined(_WIN32)
+  TerminateProcess(GetCurrentProcess(), static_cast<UINT>(exit_code));
+#endif
+  std::_Exit(exit_code);
+#endif
   return exit_code;
 }
