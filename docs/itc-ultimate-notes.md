@@ -1,30 +1,44 @@
-# Import Tuner Challenge (`itc-nx`) — Rebased Port Notes
+# Import Tuner Challenge (`itc-nx-ultimate`) — Rebased Port Notes
 
 ## Identity & Modules
 - **Title ID:** `555307EE` (Xbox 360 / XDK `2.0.3215`)
 - **Modules:** Single executable `assets/default.xex` (`RENUT_GAME_NAME = "Import Tuner Challenge"`). No title update and no DLC.
-- **Player's SD Install (compatible with `2026-11-28_0632_final`):**
+- **Player's SD Install (compatible with `D:\itc\builds\2026-11-28_0632_final`):**
   - Folder: `sdmc:/switch/itc-nx/`
   - NRO: `itc-nx.nro` (`REX_SWITCH_FALLBACK_EXE="/switch/itc-nx/itc-nx.nro"`)
   - Config: `renut.toml`
-  - Shader package: `deko3d_shaders.bin`
+  - Shader package: `deko3d_shaders.bin` (`1,082` variants, `15,705 KB`, `0 failed`)
 
-## Key Compatibility Table (Shipped `2026-11-28_0632_final` vs `base` Port 393)
+## Key Compatibility Table (`2026-11-28_0632_final` vs `base` Port 393)
 
-| Shipped release TOML key (`renut.toml` / `renut_play.toml` / `renut_ab.toml`) | Value in `2026-11-28_0632_final` | Base port 393 equivalent | What the rebased build does with the old line |
+| Shipped release TOML key (`renut.toml` / `renut_play.toml` / `renut_ab.toml`) | Value in `2026-11-28_0632_final` | Base port 393 equivalent | What the rebased build does |
 |---|---|---|---|
 | `gpu_plugin` | `""` | `gpu_plugin` (`sdk/`) | Reads as-is (emulated Xenos GPU disabled) |
 | `banjo_renderer` | `"renut"` | `banjo_renderer` (`banjo_renut_select.cpp`) | Reads as-is (selects Renut renderer) |
-| `renut_gpu_backend` | `"deko3d"` | `renut_gpu_backend` (`backend/backend.cpp`) | Reads as-is (selects deko3d backend on Switch) |
-| `masseffect_renderer_native` | `false` | `masseffect_renderer_native` (`me/me_native_system.cpp`) | Reads as-is (PM4 renderer off) |
-| `banjo_renut_smaa_after_ps` | `"60025B9099AE93EA"` | `banjo_renut_smaa_after_ps` (`banjo_renut_tuning.cpp`) | Reads as-is (SMAA composite PS hash) |
-| `log_level` | `"info"` / `"warn"` | `log_level` (`sdk/src/core/logging.cpp`) | Reads as-is |
-| `log_file_writer` | `true` | `log_file_writer` (`sdk/src/core/logging.cpp`) | Reads as-is (async log writer thread) |
-| `banjo_renut_diag_draw_log_s` | `0` (`renut_play.toml`) | `banjo_renut_diag_draw_log_s` | Reads as-is |
-| `blur_renut_diag_stage_census` | `false` (`renut_play.toml`) | `blur_renut_diag_stage_census` | Reads as-is |
-| `blur_renut_diag_batch_census` | `false` (`renut_play.toml`) | `blur_renut_diag_batch_census` | Reads as-is |
-| `banjo_renut_ab_target` | `1` (`renut_ab.toml`) | `banjo_renut_ab_target` (still supported alongside `banjo_renut_ab_targets`) | Reads as-is |
-| `banjo_renut_ab_s` | `30` (`renut_ab.toml`) | `banjo_renut_ab_s` | Reads as-is |
+| `renut_gpu_backend` | `"deko3d"` | `renut_gpu_backend` (`backend/backend.cpp`) | Reads as-is (deko3d backend on Switch) |
+| `masseffect_renderer_native` | `false` | `masseffect_renderer_native` | Reads as-is (PM4 renderer off) |
+| `banjo_renut_smaa_after_ps` | `"60025B9099AE93EA"` | `banjo_renut_smaa_after_ps` | Reads as-is (SMAA composite PS hash) |
+| `log_level` / `log_file_writer` | `"info"` / `"warn"`, `true` | `sdk/src/core/logging.cpp` | Reads as-is |
+| `banjo_renut_diag_draw_log_s`, `blur_renut_diag_*` | `0`, `false` (`renut_play.toml`) | `banjo_renut_tuning.cpp` | Reads as-is |
+| `banjo_renut_ab_target` / `banjo_renut_ab_s` | `1`, `30` (`renut_ab.toml`) | `banjo_renut_tuning.cpp` | Reads as-is |
 
-## Port Decisions & Fixes During Rebase
-*(Updated as each rebase step completes.)*
+## Port Decisions & Rebase Findings
+- **Full rebase on port `393`:** Kept the base's `334–393` improvements (`N18`, `renut_delta_layout_guard`, `capture_pool` `63.1–63.9 MB`, `host50` `100.0%` plain pushes, `setter_log` `0` overflows, `submit_worker` `0` full waits) and ported ITC's game layer + XDK `2.0.3215` D3D/shader/cmdbuf layout (`kVertexShaderContainer = 0x250`, `kDeviceOffsetCommandBuffer = 0`, `kDeviceSnapshotSize = 12324`) onto the port-393 tree.
+- **MinGW/UCRT64 Clang Host Fix (`5baa228f`):** Added `CROSS_PLATFORM_UUIDOF` via `__CRT_UUID_DECL` in `app/thirdparty/reblue-XenosRecomp/XenosRecomp/pch.h` so `XenosRecomp.exe` links under MSYS2 UCRT64 Clang without Visual Studio / MSVC.
+- **Censuses & Near-Exact Forms (`docs/itc-near-exact.md`):**
+  - Persisted defaults ON in `app/CMakeLists.txt` & `tools/{post_codegen,localize_native}.py`: `BLUR_FPCR_ONE_MODE=ON` (Switch), `BLUR_NEAR_EXACT=ON` (`REX_NX_DIV_NO_CHECK`, `REX_NX_XER_SO_ZERO`, `REX_NX_NO_TRAPS`, `REX_NX_FCTI_NO_NAN`, `REX_NX_VMINMAX_FAST`, `REX_NX_RN_ONLY`; kept `REX_NX_SNAN_PASS` and `REX_NX_FCMP_NO_UN` OFF via `BLUR_NX_SKIP`), `BLUR_NX_R1_ASSUME=1`, `SSASR_CALL_RELOADS=1`, `BLUR_LOCALIZE_ABI_TRUST=1`, `BANJO_GENERATED_NO_TRAPPING_MATH=ON`, `SSASR_RELAXED_FLOATS=ON`, `SSASR_NON_EXACT=ON` (with `app/config/loose_barriers_keep.txt` preserving `16` poll functions).
+  - Kept OFF after census: `BANJO_GEN_BACK_CHAIN_ELIDE` (`6,832` stale 32-bit reads across `64` sites under `SSASR_STALE_CENSUS`) and `REX_SSASR_PURE_FLUSH` (`33,023` denormal singles in float copy pairs).
+  - Hot bulk list: `278` verified copies in `app/src/cpu/hot/localized_bulk.txt` (removed `4` functions differing by 1 ULP / QNaN sign on ARM64 under relaxed float contraction: `82597E58`, `820B5FD8`, `820B6F38`, `820B7658`).
+- **HUD colour note (PC vs Switch):** Both this rebased Switch build (`emu_verify1` / `emu_final`) and the reference `D:\itc\builds\2026-11-28_0632_final\COPY_TO_SD_switch_itc-nx\itc-nx.nro` (`emu5_warm`) render identical highway/car scenes with cyan HUD speed digits and blue tach needle on `deko3d`, while PC Vulkan renders yellow-green digits and red tach needle. Parity with the reference Switch NRO is 100%; left untouched (pre-existing `deko3d` color-mask/blend difference in ITC's HUD shader).
+
+## Step 8 — Media Review & Web Installer Compatibility
+Measured sizes of `<RECOMPS>\itc\game\extracted\DATA`:
+- **Total extracted disc:** `221` files, `3,364,116,477 B` (`3,208 MiB`, or `~3,199 MB` excluding `$SystemUpdate/`).
+- **`DATA/BUILD/TXR/BUILD.DAT` (`878.91 MiB`) & `BUILD_CRS.DAT` (`1,770.96 MiB`):** Packed internally with Genki UCL NRV2B-8 chunks alongside uncompressed tables/headers (`16 MiB` sample `zlib -1`: `93.8%` and `94.2%`).
+- **`DATA/AUDIO/*.xwb` (`102` files, `67.92 MiB`), `.xsb` (`19` files, `0.01 MiB`), `.xgs` (`1` file):** XMA streams (`BGM_SYSTEM.xwb` `5.21 MiB` -> `zlib -1` `99.3%`). Re-encoding `.xwb` to `.xmop` (`RXXMAPK1`) would save ~`25–40 MiB` if added to `installer`.
+- **`DATA/TXR/MOVIE/*.wmv` (`12` ASF/WMV3 files, `477.88 MiB`):** Already video-compressed (`OPENING.wmv` -> `zlib -1` `99.1%`). The NRO builds `RENUT_NXVIDEO=ON` (`switch-ffmpeg` NVDEC), so rewriting the 12 ASF movies to H.265 in `installer` (per `docs/media-compression.md`, ~`34–39%` of original) would shrink movies to ~`165–186 MiB` (saving ~`290–310 MiB`), dropping packaged SD size from the current `installer` (`<RECOMPS>\itc\installer`, read-only, untouched: ZXC on `.wmv` + LZ4 on `.*` = `3,199 MB -> 2,706 MB`) down to ~`2.35–2.39 GB`.
+- **Switch Release Shader Layout (`tools/renut_release_shaders.py --keep out/itc_runtime_shaders.json`):** Verified clean split between `13` runtime-only shaders embedded raw inside the release NRO (`app/out/renut_switch_release/`) and all `528` shaders packaged externally into `deko3d_glsl.bin` (`~1.56 MB`), matching `installer` expectations.
+
+## Step 9 — PGO & LTO Readiness
+- `app/CMakeLists.txt` (`BANJO_PGO=generate|use`, `BANJO_PGO_DIR`, `BANJO_PGO_DIR_IN_PLACE`, `BANJO_SWITCH_LTO`, `BANJO_SWITCH_SDK_OPT`, `BANJO_SWITCH_SDK_OBJECT_OPT`) and `tools/{pgo_merge.py,pgo_summary.py,build_switch_release.bat}` are wired from `base` port `393` (`0` stale Katamari `pgo/` counts shipped).
+- Per policy (no real Switch hardware execution without user permission), PGO training was not run; verified `BANJO_SWITCH_LTO=ON` + `BANJO_RENUT_RELEASE_SHADERS=ON` links cleanly in `app/out/switch-release`.
