@@ -38,7 +38,7 @@ $dist = Join-Path $root "dist\switch\itc-nx"
 $builtin = Select-String -Path (Join-Path $b "CMakeCache.txt") -Pattern "^ITC_BUILTIN_CONFIG:BOOL=ON" -Quiet
 Copy-Item (Join-Path $dist "renut.toml") (Join-Path $sd "renut.toml")
 Copy-Item (Join-Path $dist "renut.toml"), (Join-Path $dist "renut_play.toml"), (Join-Path $dist "renut_ab.toml") (Join-Path $sd "configs")
-Copy-Item (Join-Path $dist "configs\*.toml") (Join-Path $sd "configs")
+if (Test-Path (Join-Path $dist "configs")) { Copy-Item (Join-Path $dist "configs\*.toml") (Join-Path $sd "configs") }
 $cache = Join-Path $root "out\deko3d_shaders\deko3d_shaders.bin"
 if (Test-Path $cache) { Copy-Item $cache $sd }
 if ($Guard) {
