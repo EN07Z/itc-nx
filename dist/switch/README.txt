@@ -11,9 +11,10 @@ ports (the hot-function method). GPL-3.0 where the sources are.
 
 SD card layout
 --------------
-sdmc:/switch/itc-nx/itc-nx.nro        the program
-sdmc:/switch/itc-nx/renut.toml        settings, the only toml the NRO reads (see "The tomls")
-sdmc:/switch/itc-nx/deko3d_shaders.bin  prebuilt DKSH shader cache (avoids in-play compiles)
+sdmc:/switch/itc-nx/itc-nx.nro                the program
+sdmc:/switch/itc-nx/renut.toml                settings, the only toml the NRO reads (see "The tomls")
+sdmc:/switch/itc-nx/deko3d_glsl.bin           translated game shaders (release build: beside the NRO)
+sdmc:/switch/itc-nx/deko3d_shaders_f77247.bin prebuilt DKSH shader cache for uam pressure passes (avoids in-play compiles)
 sdmc:/switch/itc-nx/game_root/        the disc's files: default.xex, DATA/BUILD/TXR/BUILD.DAT, ...
                                       (extract your ISO; the ISO itself is not read)
 

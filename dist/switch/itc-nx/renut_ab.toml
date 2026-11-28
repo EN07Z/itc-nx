@@ -5,6 +5,10 @@ gpu_plugin = ""
 banjo_renderer = "renut"
 renut_gpu_backend = "deko3d"
 masseffect_renderer_native = false
+banjo_renut_smaa_after_ps = "60025B9099AE93EA"
+banjo_deko3d_uam_pressure = true
+asura_renut_clear_binds_cleared_only = true
+deadpool_drop_unused_depth = true
 
 log_level = "info"
 log_file_writer = true

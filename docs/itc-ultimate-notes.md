@@ -42,3 +42,15 @@ Measured sizes of `<RECOMPS>\itc\game\extracted\DATA`:
 ## Step 9 — PGO & LTO Readiness
 - `app/CMakeLists.txt` (`BANJO_PGO=generate|use`, `BANJO_PGO_DIR`, `BANJO_PGO_DIR_IN_PLACE`, `BANJO_SWITCH_LTO`, `BANJO_SWITCH_SDK_OPT`, `BANJO_SWITCH_SDK_OBJECT_OPT`) and `tools/{pgo_merge.py,pgo_summary.py,build_switch_release.bat}` are wired from `base` port `393` (`0` stale Katamari `pgo/` counts shipped).
 - Per policy (no real Switch hardware execution without user permission), PGO training was not run; verified `BANJO_SWITCH_LTO=ON` + `BANJO_RENUT_RELEASE_SHADERS=ON` links cleanly in `app/out/switch-release`.
+
+
+## Switch GPU Optimisations & Release Cache (`2026-11-28`, night)
+
+- **Root cause of Car Select (0 FPS) and Interior Cam (1-2 FPS) on hardware:** `XenosRecomp` outlined-loop structuring (`SpliceOutlinedBranches` in `app/thirdparty/reblue-XenosRecomp/XenosRecomp/shader_recompiler.cpp`, commit `3f5ea8e1`) previously left `198` pixel shaders with `switch(pc)` state machines (`10,990-14,008` instructions, `255` GPRs, `31,744-36,864` bytes of local scratch per pixel on Tegra X1). Eliminating those lowered Car Select (`ps_A5CE5D71CB4B428B`), Interior/Car (`ps_ED5CCB1870261A04`, `ps_1AE5416F24AC64BE`), and `ps_AD8BE49CB90BB3E6` to `606-630` instructions, `35-36` GPRs, and `0` scratch under `UAM_BANJO_FLAGS=77247`.
+- **Switch GPU & deko3d switches enabled in `app/itc_switch_defaults.toml`, `dist/switch/itc-nx/{renut,renut_play,renut_ab}.toml`:**
+  - `banjo_deko3d_uam_pressure = true` (`UAM_BANJO_FLAGS=77247`, `deko3d_shaders_f77247.bin`): exact rematerialisation and high-register recompile (`D5E2476E`: `55 -> 46` GPRs, `CF962264`: `56 -> 46`, `A49D6349`: `54 -> 47`, `CA20F097` VS: `16 -> 8`, `0` scratch).
+  - `asura_renut_clear_binds_cleared_only = true`: whole-target clears bind only cleared attachments (removes spurious MRT1 clear bindings and unnecessary depth handover/decompresses on colour clears).
+  - `deadpool_drop_unused_depth = true`: draws with depth test and stencil disabled bind colour targets only (`3` unused depth attachments dropped per frame cleanly, `0` lost handovers).
+  - Left off (`false`): `dmc_renut_handover_fullscreen_take` (tested in Handheld `emu_diag_hh_opt_hh`: turns Handheld 7-step bloom ping-pong passes solid white background). Dynamic resolution (`banjo_renut_dynamic_resolution_handheld`) stays off so resolution never drops below `1280x720`.
+- **Tested and rejected shader passes:** custom GLSL constant-select folding (already folded by `uam` with `+2` or identical instructions on active PS) and `pass_lightbranch` (`911=1`, adds `+4..+21` instructions around already-branched HLSL light loops with `0` GPR win).
+- **DKSH & Release shader packaging:** Built `out/deko3d_shaders/deko3d_shaders_f77247.bin` (`2,642` variants, `13,746 KB`, `0` failed) from `out/pipeline_list_merged.bin` (`1,128` records) + `15` runtime logs (`0` UAM misses / `0` blocking compiles in both `emu_verify_hh` and `emu_verify_dock`). Updated `tools/package_switch.ps1` to package `deko3d_glsl.bin` (`528` shaders, `855 KB` compressed) for `BANJO_RENUT_RELEASE_SHADERS=ON` alongside `deko3d_shaders_f77247.bin`.

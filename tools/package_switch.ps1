@@ -39,8 +39,16 @@ $builtin = Select-String -Path (Join-Path $b "CMakeCache.txt") -Pattern "^ITC_BU
 Copy-Item (Join-Path $dist "renut.toml") (Join-Path $sd "renut.toml")
 Copy-Item (Join-Path $dist "renut.toml"), (Join-Path $dist "renut_play.toml"), (Join-Path $dist "renut_ab.toml") (Join-Path $sd "configs")
 if (Test-Path (Join-Path $dist "configs")) { Copy-Item (Join-Path $dist "configs\*.toml") (Join-Path $sd "configs") }
-$cache = Join-Path $root "out\deko3d_shaders\deko3d_shaders.bin"
-if (Test-Path $cache) { Copy-Item $cache $sd }
+$releaseShaders = (Test-Path (Join-Path $b "CMakeCache.txt")) -and (Select-String -Path (Join-Path $b "CMakeCache.txt") -Pattern "^BANJO_RENUT_RELEASE_SHADERS:BOOL=ON" -Quiet)
+if ($releaseShaders) {
+    $glsl = Join-Path $root "app\out\renut_switch_release\sd\deko3d_glsl.bin"
+    if (-not (Test-Path $glsl)) { throw "BANJO_RENUT_RELEASE_SHADERS=ON but missing $glsl (run tools/renut_release_shaders.py first)" }
+    Copy-Item $glsl $sd -Force
+}
+foreach ($cacheName in @("deko3d_shaders_f77247.bin", "deko3d_shaders.bin")) {
+    $cache = Join-Path $root "out\deko3d_shaders\$cacheName"
+    if (Test-Path $cache) { Copy-Item $cache $sd -Force }
+}
 if ($Guard) {
     $g = Join-Path $root $Guard
     if (-not (Test-Path (Join-Path $g "renut.nro"))) { throw "no guard NRO at $g" }
