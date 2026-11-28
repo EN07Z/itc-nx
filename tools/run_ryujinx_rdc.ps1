@@ -36,7 +36,7 @@ $p = Start-Process -FilePath $ryu -ArgumentList @("-r", "`"$data`"", "`"$nro`"")
 Remove-Item Env:\VK_LAYER_PATH, Env:\VK_INSTANCE_LAYERS, Env:\ENABLE_VULKAN_RENDERDOC_CAPTURE
 $env:RDC_OUT = $out
 $env:RDC_TIMES = $Times
-$q = Start-Process -FilePath (Join-Path $rdcDir "qrenderdoc.exe") -ArgumentList @("--python", "`"$(Join-Path $root 'tools\rdc_trigger.py')`"") `
+$q = Start-Process -FilePath (Join-Path $rdcDir "qrenderdoc.exe") -ArgumentList @("--python", (Join-Path $root 'tools\rdc_trigger.py')) `
      -PassThru -WindowStyle Minimized
 Write-Output ("started Ryujinx pid {0} and qrenderdoc pid {1} (free commit {2:N1} GB)" -f $p.Id, $q.Id, $freeCommit)
 $deadline = (Get-Date).AddSeconds($Seconds)
