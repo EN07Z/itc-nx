@@ -311,6 +311,85 @@ template <class S>
 
 }  // namespace n_82C116F0
 
+// sub_825A7830 - XDK small forward memcpy without stack save: r3 = dst, r4 = src, r5 = n; r3 preserved.
+// Guard declines backward overlap (dst > src), ranges wrapping 4 GB, and upper-half r5 bits.
+// Scratch not reproduced (hand.txt, exact=r3): r0, r4-r10, ctr, cr0.
+namespace n_825A7830 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  if (!On(kMemcpy)) [[unlikely]] return false;
+  if (ctx.r5.u64 >> 32) [[unlikely]] return false;
+  const uint32_t dst = ctx.r3.u32, src = ctx.r4.u32, n = ctx.r5.u32;
+  s.Hand(kMemcpy, n);
+  if (n == 0) return true;
+  if (uint32_t(dst - src - 1u) < n - 1u) [[unlikely]] return false;  // dst > src, overlapping
+  if (!detail::Straight(dst, n) || !detail::Straight(src, n)) [[unlikely]] return false;
+  if (!s.Note(dst, n)) [[unlikely]] return true;
+  ::banjo::hot::Card(base, dst, n);
+  uint8_t* d = ::banjo::hot::Raw(base, dst);
+  const uint8_t* p = ::banjo::hot::Raw(base, src);
+  if (uint32_t(src - dst) < n) {
+    std::memmove(d, p, n);
+  } else if (n <= 64) {
+    detail::CopySmall(d, p, n);
+  } else if (n <= 128) {
+    detail::CopyMedium(d, p, n);
+  } else {
+    std::memcpy(d, p, n);
+  }
+  return true;
+}
+
+}  // namespace n_825A7830
+
+// sub_825A7EF8 - XDK UTF-16 big-endian wcscat: r3 = dst, r4 = src; appends src (including 0x0000) to dst; r3 preserved.
+// Scratch not reproduced (hand.txt, exact=r3): r0, r4, r5, r6, cr0, cr6.
+namespace n_825A7EF8 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  if (!On(kMemcpy)) [[unlikely]] return false;
+  const uint32_t dst = ctx.r3.u32, src = ctx.r4.u32;
+  uint32_t dlen = 0;
+  const uint32_t dlim = uint32_t(std::min<uint64_t>(65536ull, 0x100000000ull - dst));
+  const uint8_t* dp = ::banjo::hot::Raw(base, dst);
+  while (true) {
+    if (dlen + 2u > dlim) [[unlikely]] return false;
+    uint16_t w;
+    std::memcpy(&w, dp + dlen, 2);
+    if (w == 0) break;
+    dlen += 2u;
+  }
+  const uint32_t dst_tail = dst + dlen;
+  uint32_t slen = 0;
+  const uint32_t slim = uint32_t(std::min<uint64_t>(65536ull, 0x100000000ull - src));
+  const uint8_t* sp = ::banjo::hot::Raw(base, src);
+  while (true) {
+    if (slen + 2u > slim) [[unlikely]] return false;
+    uint16_t w;
+    std::memcpy(&w, sp + slen, 2);
+    slen += 2u;
+    if (w == 0) break;
+  }
+  if (!detail::Straight(dst_tail, slen)) [[unlikely]] return false;
+  if (uint64_t(dst_tail) < uint64_t(src) + slen && uint64_t(src) < uint64_t(dst_tail) + slen) [[unlikely]] {
+    return false;
+  }
+  s.Hand(kMemcpy, slen);
+  if (!s.Note(dst_tail, slen)) [[unlikely]] return true;
+  ::banjo::hot::Card(base, dst_tail, slen);
+  uint8_t* dt = ::banjo::hot::Raw(base, dst_tail);
+  if (slen <= 64) {
+    detail::CopySmall(dt, sp, slen);
+  } else {
+    std::memcpy(dt, sp, slen);
+  }
+  return true;
+}
+
+}  // namespace n_825A7EF8
+
 // Direct3D's two shader float-constant writers (called for every constant upload of every draw):
 //   sub_821FE108: r3 = device, r4 = first constant, r5 = source (any alignment), r6 = count of 16-byte vectors,
 //                 r7 = 64-bit dirty bits. Destination ((r3 + (r4 + 120) * 16) & ~15) + 16 k; dirty mask at r3 + 0.

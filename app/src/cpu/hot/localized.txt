@@ -1,1 +1,61 @@
-# Hand-picked localized machine copies (empty).
+# Top-60 hot functions for Import Tuner Challenge (Switch + PC profiles, slot-backed).
+8209E118  # 238 sw XT#612
+8258CAA0  # 77 sw Main
+820A0AC0  # 37 sw Main + 11 e1
+8258FD48  # 32 sw XT#15C + 3 e1
+8209BD50  # 22 sw Main + 25 e1
+8259E6C8  # 21 sw Main + 2 e1
+82294730  # 17 sw Main
+82146A38  # 16 sw Main
+82146BD0  # 13 sw Main + 4 e1
+820B6498  # 11 sw Main
+82591238  # 11 sw XT#15C + 1 e1
+820AB560  # 9 sw Main
+8258CB98  # 8 sw Main
+8245F718  # 8 sw
+8258C9D0  # 6 sw Main
+821298C0  # 6 sw Main
+820CECA0  # 6 sw Main + 3 e1
+8209C1A0  # 6 sw Main
+8258FBD0  # 5 sw XT#15C
+82299D60  # 4 sw Main
+82106040  # 4 sw Main
+82592188  # 4 sw Main
+82108C90  # 4 sw
+82466310  # 3 e1
+822A81F8  # 2 e1
+822A8308  # 2 e1
+8210B568  # 3 sw
+8211B310  # 3 sw
+825946B8  # 3 sw
+82594648  # 3 sw
+8258FF50  # 3 sw
+820F4128  # pc top
+8258E7E8  # pc top
+825951E0  # pc top
+8212B1B0  # pc top
+825902E0  # pc top
+820FE6F8  # pc top
+82595490  # pc top
+820F6068  # pc top
+82147D88  # pc top
+82119B80  # pc top
+82126158  # pc top
+82297D58  # pc top
+8209CDB0  # pc top
+820F3B70  # pc top
+8258DD90  # pc top
+82126220  # pc top
+8245A940  # pc top
+822A3B30  # pc top
+8258DAA8  # pc top
+821060A0  # pc top
+82125B60  # pc top
+8258DC58  # pc top
+8212DFB8  # pc top
+820F1930  # pc top
+825953D0  # pc top
+82148658  # pc top
+8259ED40  # pc top
+820F32D0  # pc top
+8211EBE0  # pc top

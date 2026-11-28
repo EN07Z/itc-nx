@@ -1,1 +1,5 @@
-# Hand-written natives mapped for this game (empty before audit).
+# Hand-written natives mapped for Import Tuner Challenge (itc-nx).
+825A7410 id=82C111C0 exact=r3
+825A71D0 id=82C116F0
+825A7830 exact=r3
+825A7EF8 exact=r3
