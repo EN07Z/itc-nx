@@ -299,7 +299,7 @@
 8228B5A0 1 console samples, 26 instructions, 0 direct callees
 820C5DE8 1 console samples, 2470 instructions, 28 direct callees
 825D0E30 1 console samples, 18 instructions, 2 direct callees
-820CE1D8 1 console samples, 150 instructions, 0 direct callees
+# excluded: 820CE1D8 1 console samples, 150 instructions (1-ulp float diff vs recomp.28 under -freciprocal-math)
 8258FC30 1 console samples, 24 instructions, 2 direct callees
 820BAE38 1 console samples, 16 instructions, 1 direct callees
 8213B5D8 1 console samples, 30 instructions, 0 direct callees

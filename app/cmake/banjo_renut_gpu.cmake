@@ -134,7 +134,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         TARGET_DIRECTORY banjo_renut_gpu APPEND PROPERTY COMPILE_OPTIONS "-fno-threadsafe-statics")
 # renut-ultimate: ssasr-nx's batch 4 #18 as an option, OFF: it checked its own copies of these files, and the base's
 # have function-local statics from other ports since. A port that checks its statics turns it on.
-option(SSASR_NO_THREADSAFE_STATICS_MORE "Ten more of the game thread's renderer files without thread-safe statics" OFF)
+option(SSASR_NO_THREADSAFE_STATICS_MORE "Ten more of the game thread's renderer files without thread-safe statics" ON)
 if(SSASR_NO_THREADSAFE_STATICS_MORE)
     set_source_files_properties(
         # ssasr-nx (2026-11-26, batch 4 #18, the user: "Do all 50 in current batch please"): the game thread's per-draw
