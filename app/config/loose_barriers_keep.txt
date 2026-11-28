@@ -1,0 +1,20 @@
+# Import Tuner Challenge (555307EE): functions whose memory-writing loops keep REX_LOOP_BARRIER()
+# under SSASR_NON_EXACT=ON because tools/find_self_loops.py found GCC hoisting a polling load into `b .`.
+# Note: 6 functions (8211C1F8, 8211C2C8, 8211C370, 8211C3F8, 8211C7E8, 8211C8A0) already contain `b .`
+# in the exact SSASR_NON_EXACT=OFF build (guest hardware magic spin / halt).
+8249B308
+8249D210
+8249E378
+824AA3F8
+824AB540
+824B83A8
+824B89C8
+824BABB0
+824BC5F8
+824C0DF8
+824C1310
+824C1848
+824C1B30
+824C1F68
+825B36B8
+825C2D90
