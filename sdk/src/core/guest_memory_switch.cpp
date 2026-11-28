@@ -29,6 +29,13 @@ constexpr size_t kBlockSize = 0x200000;
 /* kameo-nx (2026-11-05): banjo_window_blocks, see RexGmInit. */
 bool g_window_blocks = true;
 
+/* Upstream Ryujinx (without loader process handle) rejects CUR_PROCESS_HANDLE in svcMapProcessCodeMemory (0xE401). */
+bool g_use_shmem_fallback = false;
+extern "C" {
+bool g_rex_emu_noalias = false;
+uint8_t g_rex_emu_phys_view[0x20000] = {};
+}
+
 /* port 56 (mk9-nx 1.0.5): waits of 100 ms for the kernel's memory blocks (RexGmCommit), for RexGmFallbacks. */
 std::atomic<uint64_t> g_block_retries{0};
 
@@ -41,6 +48,7 @@ struct Chunk {
     size_t length;
     void*  backing;     /* from the heap. Inaccessible after mapping it as code */
     void*  shadow;      /* the codeAlias: always RW, a back door */
+    Handle shmem;       /* emulator fallback when Proc() is rejected by svcMapProcessCodeMemory */
 };
 
 /* A view: a span of the window that mirrors the mapping from `offset`. */
@@ -181,8 +189,39 @@ RexGmAccess AccessOf(State& s, size_t page_off) {
     return it == s.protection.end() ? REX_GM_WRITE : it->second;
 }
 
+struct CodeMemChunk {
+    size_t win_off;
+    size_t length;
+    void*  backing;
+    Handle cm;
+    bool   has_slave;
+    size_t slave_win_off;
+};
+
+/*
+ * Not mapped? Keep tracks in win_chunks when using the CodeMemory fallback.
+ */
+std::map<size_t, CodeMemChunk>& WinChunks() {
+    static std::map<size_t, CodeMemChunk> wc;
+    return wc;
+}
+
+CodeMemChunk* WinChunkAt(size_t win_off) {
+    auto& wc = WinChunks();
+    auto it = wc.upper_bound(win_off);
+    if (it == wc.begin()) return nullptr;
+    --it;
+    CodeMemChunk& c = it->second;
+    return (win_off >= c.win_off && win_off < c.win_off + c.length) ? &c : nullptr;
+}
+
 /* Is there committed backing behind this window address? */
 bool IsCommittedWindowAddress(State& s, uint64_t addr) {
+    if (g_rex_emu_noalias) {
+        if (!s.base || addr < reinterpret_cast<uint64_t>(s.base) ||
+            addr >= reinterpret_cast<uint64_t>(s.base) + s.size) return false;
+        return WinChunkAt(static_cast<size_t>(addr - reinterpret_cast<uint64_t>(s.base))) != nullptr;
+    }
     const View* v = ViewFor(s, addr);
     if (!v) return false;
     const size_t off = v->offset + static_cast<size_t>(addr - reinterpret_cast<uint64_t>(v->base));
@@ -361,6 +400,20 @@ bool MapChunkIntoView(State& s, size_t view_index, const Chunk& c) {
     size_t lo, hi;
     if (!Intersect(c.offset, c.length, v.offset, v.length, &lo, &hi)) return false;
     const size_t win_off = static_cast<size_t>(v.base - s.base) + (lo - v.offset);
+    if (c.shmem != INVALID_HANDLE) {
+        if (hi - lo != c.length) {
+            s.last_result = 0xFFFF0003u;
+            return false;
+        }
+        const Result rc = svcMapSharedMemory(c.shmem, s.base + win_off, c.length, Perm_Rw);
+        if (R_FAILED(rc)) {
+            s.last_result = rc;
+            return false;
+        }
+        s.mapped += c.length;
+        s.view_mapped.insert({view_index, c.offset});
+        return true;
+    }
     uint8_t* src = static_cast<uint8_t*>(c.shadow) + (lo - c.offset);
     if (!MapWindowRange(s, win_off, src, hi - lo)) return false;
     s.view_mapped.insert({view_index, c.offset});
@@ -379,6 +432,7 @@ std::atomic<uint64_t> g_pagewise_runs{0};
 std::atomic<uint32_t> g_pagewise_first_rc{0};
 
 bool MapChunkIntoViewPagewise(State& s, size_t view_index, const Chunk& c) {
+    if (c.shmem != INVALID_HANDLE) return false;
     const View& v = s.views[view_index];
     size_t lo, hi;
     if (!Intersect(c.offset, c.length, v.offset, v.length, &lo, &hi)) return false;
@@ -411,6 +465,13 @@ void UnmapChunkFromViews(State& s, const Chunk& c) {
         size_t lo, hi;
         if (!Intersect(c.offset, c.length, v.offset, v.length, &lo, &hi)) continue;
         const size_t win_off = static_cast<size_t>(v.base - s.base) + (lo - v.offset);
+        if (c.shmem != INVALID_HANDLE) {
+            if (R_SUCCEEDED(svcUnmapSharedMemory(c.shmem, s.base + win_off, hi - lo))) {
+                s.mapped -= (hi - lo);
+            }
+            s.view_mapped.erase(it);
+            continue;
+        }
         uint8_t* src = static_cast<uint8_t*>(c.shadow) + (lo - c.offset);
         UnmapWindowRange(s, win_off, src, hi - lo);
         s.view_mapped.erase(it);
@@ -418,6 +479,11 @@ void UnmapChunkFromViews(State& s, const Chunk& c) {
 }
 
 void ReleaseChunk(const Chunk& c) {
+    if (c.shmem != INVALID_HANDLE) {
+        if (c.shadow) svcUnmapSharedMemory(c.shmem, c.shadow, c.length);
+        svcCloseHandle(c.shmem);
+        return;
+    }
     svcUnmapProcessCodeMemory(Proc(), reinterpret_cast<u64>(c.shadow),
                               reinterpret_cast<u64>(c.backing), c.length);
     free(c.backing);
@@ -466,6 +532,14 @@ void RexGmShutdown(void) {
         ReleaseChunk(kv.second);
     }
     s.chunks.clear();
+    for (auto& kv : WinChunks()) {
+        const CodeMemChunk& c = kv.second;
+        if (c.has_slave) svcControlCodeMemory(c.cm, CodeMapOperation_UnmapSlave, s.base + c.slave_win_off, c.length, Perm_R);
+        svcControlCodeMemory(c.cm, CodeMapOperation_UnmapOwner, s.base + c.win_off, c.length, Perm_Rw);
+        svcCloseHandle(c.cm);
+        free(c.backing);
+    }
+    WinChunks().clear();
     s.views.clear();
     s.protection.clear();
     s.committed = 0;
@@ -587,7 +661,7 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
 
     State& s = S();
     std::lock_guard<std::mutex> lock(s.mutex);
-    if (!s.base) return false;
+    if (!s.base || g_rex_emu_noalias) return false;
 
     /*
      * Committed in whole kBlockSize granules, not just the requested pages. Guest
@@ -612,10 +686,27 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
         auto sig = s.chunks.upper_bound(cur);
         if (sig != s.chunks.end() && sig->second.offset < gap_end)
             gap_end = sig->second.offset;
+        if (g_use_shmem_fallback) {
+            for (const View& v : s.views) {
+                if (v.offset > cur && v.offset < gap_end) gap_end = v.offset;
+                if (v.offset + v.length > cur && v.offset + v.length < gap_end) gap_end = v.offset + v.length;
+            }
+        }
 
         const size_t sz = gap_end - cur;
         const size_t align = (sz >= kBlockSize && (cur & (kBlockSize - 1)) == 0)
                                  ? kBlockSize : kPageSize;
+
+        if (g_use_shmem_fallback) {
+            void* backing2 = memalign(align, sz);
+            if (!backing2) { s.last_result = REX_GM_ERR_NOMEM; return false; }
+            memset(backing2, 0, sz);
+            const Result rmap = svcMapMemory(s.base + cur, backing2, sz);
+            fprintf(stderr, "[gm-probe] sz=0x%zx cur=0x%zx svcMapMemory rc=0x%X\n", sz, cur, rmap);
+            fflush(stderr);
+            s.last_result = rmap ? rmap : 0xE401;
+            return false;
+        }
 
         void* backing = memalign(align, sz);
         if (!backing) {
@@ -650,6 +741,11 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
             return false;
         }
         if (R_FAILED(rc)) {
+            if (rc == 0xE401 && envGetOwnProcessHandle() == INVALID_HANDLE && s.chunks.empty()) {
+                free(backing);
+                g_rex_emu_noalias = true;
+                return false;
+            }
             free(backing);
             s.last_result = rc;
             return false;
@@ -675,7 +771,7 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
          * (RexGmFaultIn). Mapping it into all five 360 views multiplies by five the
          * use of the process limit on mappable memory.
          */
-        const Chunk c{cur, sz, backing, shadow};
+        const Chunk c{cur, sz, backing, shadow, INVALID_HANDLE};
         s.chunks[cur] = c;
         s.committed += sz;
         if (EagerViews()) {
@@ -911,6 +1007,123 @@ bool RexGmQueryProtect(uint8_t* address, size_t* length, RexGmAccess* out_access
         p += kPageSize;
     if (length) *length = p - begin;
     return true;
+}
+
+bool RexGmCodeMemFallback(void) {
+    return g_rex_emu_noalias;
+}
+
+bool RexGmCommitWindowFallback(uint8_t* address, size_t length) {
+    if (length == 0) return true;
+    State& s = S();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    if (!s.base) return false;
+    const uint64_t addr = reinterpret_cast<uint64_t>(address);
+    const uint64_t wbase = reinterpret_cast<uint64_t>(s.base);
+    if (addr < wbase || addr + length > wbase + s.size) return false;
+    const size_t req_win = static_cast<size_t>(addr - wbase);
+
+    // Physical parent heap (0x100000000..0x11FFFFFFF) has no separate backing in no-alias mode; child views own it.
+    if (req_win >= 0x100000000ull) return true;
+
+    const View* v = ViewFor(s, addr);
+    const size_t v_lo = v ? static_cast<size_t>(v->base - s.base) : 0;
+    const size_t v_hi = v ? (v_lo + v->length) : s.size;
+    // Use 64 KB chunks in physical mirror views (0xA0..0xFF) so 0xA0/0xE0 allocations can
+    // share 0xC0000000 via MapSlave(Perm_R) without colliding at 2 MB granularity.
+    const size_t gran = (req_win >= 0xA0000000ull) ? 0x10000u : kBlockSize;
+    const size_t begin = std::max(v_lo, AlignDown(req_win, gran));
+    const size_t end   = std::min(v_hi, AlignUp(req_win + length, gran));
+
+    size_t cur = begin;
+    auto& wc = WinChunks();
+    while (cur < end) {
+        if (CodeMemChunk* ex = WinChunkAt(cur)) {
+            cur = ex->win_off + ex->length;
+            continue;
+        }
+        size_t gap_end = end;
+        auto sig = wc.upper_bound(cur);
+        if (sig != wc.end() && sig->second.win_off < gap_end) gap_end = sig->second.win_off;
+        const size_t sz = gap_end - cur;
+        const size_t align = (sz >= kBlockSize && (cur & (kBlockSize - 1)) == 0) ? kBlockSize : kPageSize;
+
+        void* backing = memalign(align, sz);
+        if (!backing) { s.last_result = REX_GM_ERR_NOMEM; return false; }
+        memset(backing, 0, sz);
+
+        Handle cm = INVALID_HANDLE;
+        Result rc = svcCreateCodeMemory(&cm, backing, sz);
+        if (R_FAILED(rc)) { free(backing); s.last_result = rc; return false; }
+
+        rc = svcControlCodeMemory(cm, CodeMapOperation_MapOwner, s.base + cur, sz, Perm_Rw);
+        if (R_FAILED(rc)) {
+            svcCloseHandle(cm);
+            free(backing);
+            s.last_result = rc;
+            return false;
+        }
+
+        bool has_slave = false;
+        size_t slave_win = 0;
+        if (cur >= 0x80000000ull && cur + sz <= 0x90000000ull) {
+            slave_win = cur + 0x10000000ull;
+        } else if (cur >= 0xA0000000ull && cur + sz <= 0xC0000000ull) {
+            slave_win = 0xC0000000ull + (cur - 0xA0000000ull);
+        } else if (cur >= 0xE0000000ull && cur + sz <= 0xFFCF0000ull) {
+            slave_win = 0xC0000000ull + (cur - 0xE0000000ull) + 0x1000u;
+        }
+        if (slave_win &&
+            R_SUCCEEDED(svcControlCodeMemory(cm, CodeMapOperation_MapSlave, s.base + slave_win, sz, Perm_R))) {
+            has_slave = true;
+            s.mapped += sz;
+        }
+
+        wc[cur] = CodeMemChunk{cur, sz, backing, cm, has_slave, slave_win};
+        s.committed += sz;
+        s.mapped += sz;
+        cur = gap_end;
+    }
+
+    // Record exact physical view owner per 4 KB page for TranslatePhysical().
+    uint8_t view_id = 0;
+    uint32_t phys_off = 0;
+    if (req_win >= 0xA0000000ull && req_win < 0xC0000000ull) {
+        view_id = 1;
+        phys_off = static_cast<uint32_t>(req_win - 0xA0000000ull);
+    } else if (req_win >= 0xC0000000ull && req_win < 0xE0000000ull) {
+        view_id = 2;
+        phys_off = static_cast<uint32_t>(req_win - 0xC0000000ull);
+    } else if (req_win >= 0xE0000000ull && req_win < 0xFFD00000ull) {
+        view_id = 3;
+        phys_off = static_cast<uint32_t>(req_win - 0xE0000000ull + 0x1000u);
+    }
+    if (view_id) {
+        const size_t p_start = AlignDown(phys_off, kPageSize) >> 12;
+        const size_t p_end = std::min<size_t>(0x20000u, AlignUp(phys_off + length, kPageSize) >> 12);
+        for (size_t pg = p_start; pg < p_end; ++pg) g_rex_emu_phys_view[pg] = view_id;
+    }
+    return true;
+}
+
+void RexGmZeroWindowFallback(uint8_t* address, size_t length) {
+    State& s = S();
+    std::lock_guard<std::mutex> lock(s.mutex);
+    if (!s.base || !length) return;
+    const uint64_t addr = reinterpret_cast<uint64_t>(address);
+    const uint64_t wbase = reinterpret_cast<uint64_t>(s.base);
+    if (addr < wbase || addr + length > wbase + s.size) return;
+    const size_t win_off = static_cast<size_t>(addr - wbase);
+    if (win_off >= 0x100000000ull) return;
+    size_t cur = win_off;
+    const size_t end = win_off + length;
+    while (cur < end) {
+        CodeMemChunk* c = WinChunkAt(cur);
+        if (!c) break;
+        const size_t chunk_end = std::min(end, c->win_off + c->length);
+        memset(s.base + cur, 0, chunk_end - cur);
+        cur = chunk_end;
+    }
 }
 
 void* RexGmShadowFor(uint64_t window_address) {

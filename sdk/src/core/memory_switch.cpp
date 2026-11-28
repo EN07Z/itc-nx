@@ -158,6 +158,16 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
   }
 
   if (!RexGmCommit(offset, length, ToGm(access))) {
+    if (RexGmCodeMemFallback()) {
+      if (RexGmCommitWindowFallback(static_cast<uint8_t*>(base_address), length)) {
+        static bool logged_fallback = false;
+        if (!logged_fallback) {
+          logged_fallback = true;
+          REXLOG_INFO("[gm] emulator no-loader fallback active (svcCreateCodeMemory + per-view owner mapping)");
+        }
+        return base_address;
+      }
+    }
     // This is the message that fires if Horizon's mapping ceiling is hit, so it
     // carries everything needed to tell which of the three ran out.
     // The real ceiling is the process limit on mappable memory
@@ -226,6 +236,10 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
     case DeallocationType::kRelease:
       // peggle2-nx: the backing stays, so clear it now: committed again later, the range must read as zeros, as on
       // the Xbox 360 and with VirtualFree/VirtualAlloc on the PC (guest code relies on fresh pages being zero).
+      if (RexGmCodeMemFallback()) {
+        RexGmZeroWindowFallback(static_cast<uint8_t*>(base_address), length);
+        return true;
+      }
       RexGmZero(static_cast<size_t>(static_cast<uint8_t*>(base_address) - RexGmBase()), length);
       return RexGmProtect(static_cast<uint8_t*>(base_address), length, REX_GM_NONE, nullptr);
     default:

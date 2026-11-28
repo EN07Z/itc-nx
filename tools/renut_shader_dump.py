@@ -21,7 +21,7 @@ import sys
 
 import xxhash
 
-SHADER_MAGIC = re.compile(rb"\x10\x2a\x11", re.S)
+SHADER_MAGIC = re.compile(rb"\x10\x2a[\x0e\x10\x11]", re.S)
 
 
 def find_shader_headers(data, aligned=True):
