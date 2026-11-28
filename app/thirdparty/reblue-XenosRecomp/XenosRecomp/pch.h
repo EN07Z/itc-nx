@@ -1,7 +1,39 @@
 #pragma once
 
+#include <cstdint>
+
 #ifdef _WIN32
 #include <Windows.h>
+#endif
+
+#if defined(__MINGW32__) && !defined(_MSC_VER) && !defined(CROSS_PLATFORM_UUIDOF)
+namespace xenos_mingw_uuid {
+constexpr uint8_t nybble_from_hex(char c) {
+    return (c >= '0' && c <= '9') ? (c - '0')
+         : (c >= 'a' && c <= 'f') ? (c - 'a' + 10)
+         : (c >= 'A' && c <= 'F') ? (c - 'A' + 10) : 0;
+}
+constexpr uint8_t byte_from_hexstr(const char str[2]) {
+    return static_cast<uint8_t>((nybble_from_hex(str[0]) << 4) | nybble_from_hex(str[1]));
+}
+constexpr unsigned short short_from_hexstr(const char str[2], unsigned shift) {
+    return static_cast<unsigned short>(((nybble_from_hex(str[0]) << 4) | nybble_from_hex(str[1])) << shift);
+}
+constexpr unsigned __LONG32 word_from_hexstr(const char str[2], unsigned shift) {
+    return static_cast<unsigned __LONG32>((nybble_from_hex(str[0]) << 4) | nybble_from_hex(str[1])) << shift;
+}
+}
+#define CROSS_PLATFORM_UUIDOF(iface, spec) \
+    struct iface; \
+    __CRT_UUID_DECL(iface, \
+        ::xenos_mingw_uuid::word_from_hexstr(spec, 24) | ::xenos_mingw_uuid::word_from_hexstr(spec + 2, 16) | \
+        ::xenos_mingw_uuid::word_from_hexstr(spec + 4, 8) | ::xenos_mingw_uuid::word_from_hexstr(spec + 6, 0), \
+        ::xenos_mingw_uuid::short_from_hexstr(spec + 9, 8) | ::xenos_mingw_uuid::short_from_hexstr(spec + 11, 0), \
+        ::xenos_mingw_uuid::short_from_hexstr(spec + 14, 8) | ::xenos_mingw_uuid::short_from_hexstr(spec + 16, 0), \
+        ::xenos_mingw_uuid::byte_from_hexstr(spec + 19), ::xenos_mingw_uuid::byte_from_hexstr(spec + 21), \
+        ::xenos_mingw_uuid::byte_from_hexstr(spec + 24), ::xenos_mingw_uuid::byte_from_hexstr(spec + 26), \
+        ::xenos_mingw_uuid::byte_from_hexstr(spec + 28), ::xenos_mingw_uuid::byte_from_hexstr(spec + 30), \
+        ::xenos_mingw_uuid::byte_from_hexstr(spec + 32), ::xenos_mingw_uuid::byte_from_hexstr(spec + 34))
 #endif
 
 #include <dxcapi.h>
