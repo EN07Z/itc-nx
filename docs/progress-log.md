@@ -1,0 +1,4 @@
+# ITC-NX Ultimate Rebase Progress Log
+
+- **2026-11-28 13:32:** Created git worktree `D:\itc\itc-nx-ultimate` on orphan branch `ultimate`. Seeded commit `0ede9f9e5c6be3dd7d98a8b770cb014b896443cc` ("The ultimate base at port 393") from `<RECOMPS>\base` (verifying `git ls-files` matches all tracked base files including ignored FFmpeg headers). Linked `app/assets` junction to `<RECOMPS>\itc\game\extracted` and built `ryu-new/` from `<RECOMPS>\ryu-data\itc` using junctions for firmware (`bis/system`) and `game_root`.
+- **2026-11-28 13:35:** Completed inventory in `docs/ultimate-rebase-plan.md`, `docs/ultimate-sync.md`, and `docs/itc-ultimate-notes.md` before moving code. Next: strip Katamari layer, graft ITC game layer + List (c) MinGW/XDK 2.0.3215/Ryujinx fallback pieces one commit per piece, build host + run codegen + PC verify.
