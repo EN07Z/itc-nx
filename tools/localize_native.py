@@ -221,8 +221,8 @@ PROMOTED_MEMBERS = os.environ.get('BLUR_LOCALIZE_PROMOTED_MEMBERS', '0') == '1'
 # blur-nx (2026-11-17, #232): the non-volatile registers of the Xbox 360's PowerPC ABI (r14-r31, f14-f31, the VMX
 # v14-v31 and VMX128 v64-v127, CR fields 2-4): a real call returns them as it found them (call_text).
 # renut-ultimate (2026-11-17, port 149): OFF in the base, as every near-exact switch is (port 140): a callee that breaks
-# the ABI (hand-written assembly) is the one case it changes. BLUR_LOCALIZE_ABI_TRUST=1 in the environment turns it on.
-ABI_TRUST = os.environ.get('BLUR_LOCALIZE_ABI_TRUST', '0') == '1'
+# the ABI (hand-written assembly) is the one case it changes. itc-nx-ultimate: cleared on PC/Switch; ON by default.
+ABI_TRUST = os.environ.get('BLUR_LOCALIZE_ABI_TRUST', '1') == '1'
 NONVOLATILE = frozenset(['r%d' % i for i in range(14, 32)] + ['f%d' % i for i in range(14, 32)] +
                         ['v%d' % i for i in list(range(14, 32)) + list(range(64, 128))] + ['cr2', 'cr3', 'cr4'])
 ABI_SKIPPED = [0, 0]  # (real calls with a reload left out, reloads left out)

@@ -260,7 +260,8 @@ def main():
     # cannot reach that address (REX_CALL_FWD_<T>; REX_CALL_FWD_OFF: the loads; checked with REX_STACK_FWD_VERIFY in the
     # hooked builds). Last before the liveness and the copies, so the copies take the same form. SSASR_CALL_RELOADS=0:
     # not run. renut-ultimate: only with SSASR_CALL_RELOADS=1 (exact, but 103 sites and no measured gain in ssasr-nx).
-    if os.environ.get('SSASR_CALL_RELOADS', '0') == '1':
+    # itc-nx-ultimate: cleared by runtime census (449 forwarded reloads, 0 differences); ON by default.
+    if os.environ.get('SSASR_CALL_RELOADS', '1') == '1':
         run(tool('call_reloads.py'), '--gen', gen)
     if not scratch:
         # sasrt-nx (2026-11-12, its calling-convention stages 1-1d; port 121): whole-program liveness with the vector
@@ -295,9 +296,9 @@ def main():
     run(tool('r1_preserve.py'), '--gen', gen, '--out', os.path.join(proofs, 'strict'))
     # blur-nx (2026-11-13, near-exact #9): with BLUR_NX_R1_ASSUME=1 in the environment, the assumed proof also takes a
     # function as preserving unless its own body fails (r1_preserve.py --near-exact); the strict one stays a proof, so
-    # REX_R1_CHECK (PC) tests every call the assumption covers.
+    # REX_R1_CHECK (PC) tests every call the assumption covers. itc-nx-ultimate: cleared on PC (566.8M checks, 0 diff).
     run(tool('r1_preserve.py'), '--gen', gen, '--out', os.path.join(proofs, 'assumed'), '--indirect-preserve',
-        *(['--near-exact'] if os.environ.get('BLUR_NX_R1_ASSUME') == '1' else []))
+        *(['--near-exact'] if os.environ.get('BLUR_NX_R1_ASSUME', '1') == '1' else []))
     run(tool('r1_local.py'), '--gen', gen, '--proof-strict', os.path.join(proofs, 'strict', 'r1_preserve.json'),
         '--proof-assumed', os.path.join(proofs, 'assumed', 'r1_preserve.json'),
         '--only-file', os.path.join(APP, 'config', 'r1_local_choice.json'))
