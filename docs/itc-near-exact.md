@@ -34,24 +34,30 @@ Every census below was measured on **Import Tuner Challenge** (`555307EE`, XDK `
 
 ## 2. Step 7 Machine Copies & Guard Results
 
-- Profiled Switch stack samples (`emu_prof1`, `180 s`, `switch_profile_stacks = true`, `5 ms`) + `hot_eligible_batch.py --count 250` -> initially `282` bulk localized copies.
-- First Switch guard run (`emu_guard1`, `185 s`, `sasrt_hot_guard_forms=ON`) compared `8,779,915` calls (`213/282 reached`) and flagged 3 bulk copies differing by 1 ULP / QNaN sign under AArch64 `-ffp-contract=fast -freciprocal-math` plus 1 prefix warning:
-  - `sub_820B6F38` (`f11` 1 ULP), `sub_820B7658` (`f7` 1 ULP), `sub_82597E58` (`r8` QNaN sign `0xffc00000` vs `0x7fc00000`), and `sub_820B5FD8` (1 ULP prefix warning).
-- Removed those `4` functions from `app/src/cpu/hot/localized_bulk.txt`, leaving **`278` clean bulk localized copies** (12 shards).
+- Initial Step 7 batch (`emu_prof1`, `180 s`): `282` bulk localized copies -> `emu_guard1` flagged `sub_820B6F38`, `sub_820B7658`, `sub_82597E58`, `sub_820B5FD8` -> trimmed to `278`.
+- **Round 2 Final Hot State (`67ed0e10`):**
+  - `app/src/cpu/hot/localized_bulk.txt`: **`369`** bulk localized copies (dropped `82109560` and `82597E58`).
+  - `app/src/cpu/hot/hand.txt`: **`5`** hand-native entries (`825A7410`, `825A71D0`, `825A7830`, `825A7EF8`, and `8258CAA0` -> `banjo::hand::n_8258CAA0::Native`, `itc_hand_ring_alloc = true`).
 
 ---
 
-## 3. Final Clean-Build Verification (After All Persisted Changes)
+## 3. Final Clean-Build Verification (After All Persisted Changes at `67ed0e10`)
 
-- **Static checks:** `tools/cc_entry_census.py` -> `pointer-reached functions reading v0 or v32-v63 on entry (must be none): none`; `tools/switch_check.py --image out/renut_image.bin` -> `truncated: 0`, `wrong targets: 0`, `missed: 0`; `tools/find_self_loops.py app/out/switch/renut` -> `23 self-branches, 6 in recompiled functions` (`0` new).
-- **PC Final Verify (`verify_final`, `185 s`):**
-  - `191 of 278` bulk copies reached/enabled, `9,582` calls compared, **`0` differences**.
-  - `317,297,127` flush-mode checks (`0` switches), `59,772,440` RO constant loads, `49,709,397` promoted indirect calls, `671,010` PCR critical-section owners, `409,266,837` `r1` mirror checks, `402,151` call reload forwards, `2,185,664` stack forwards: **`0` differences**.
-  - `SMAA ... 301 frames`, `30.00 fps`, **`0` runtime errors** (the 4 startup `FormsSelfCheck` `fcti*(nan)` lines occur only on x86 because `diet_ops.h` gates the `0`-on-NaN `REX_NX_FCTI_NO_NAN` shortcut behind `__aarch64__`; on AArch64 hardware/Switch `FormsSelfCheck` passes all `44,582 / 44,582`).
-- **Switch Guard Final (`emu_guard2`, `switch-guard`, `185 s`, `banjo_hot_guard_calls=4000`, `banjo_hot_guard_period=64`, `banjo_cpu_verify=true`):**
-  - `instruction forms self-check: 44582 of 44582 results as expected (the AArch64 forms)`
-  - `209 of 278` bulk copies reached/enabled, **`9,138,488` calls compared, `0` differences**, **`0` `[error]` lines**.
-- **Switch Poison-Dead Final (`emu_poison`, `switch-guard`, `185 s`, `banjo_cpu_verify=false`, `banjo_hot_poison_dead=true`):**
-  - Confirmed `[hot] banjo_hot_poison_dead: the copies' dead-after-return registers get garbage from now on` active throughout C1 highway driving; `185 of 278` reached, `368,435` calls compared, **`0` differences**, `256` SMAA frames, **`0` `[error]` lines**.
-- **Switch Everyday NRO (`emu_final`, `switch`, `IN_PLACE=ON`, `NVK=OFF`, `185 s`, full `emu_verify1.toml`):**
-  - `44582 of 44582` AArch64 instruction forms; `0` `[error]`; `DRAWS NOT DRAWN: 0`; `shader_capture`: `0`; `uam 0 compiles` (`362` DKSH cache hits); `SMAA ... 149 frames`; `374,144` pushed-constant draws (`verify: 0 draws with a register the model got wrong`); `0` `snapshot_deltas` / `store_cards` / `fetch_cache` differences; visual parity on `captura_008_0121s.png`.
+- **Static checks (`app/out/switch-pgo-use/renut`):**
+  - `tools/cc_entry_census.py` -> `16,418` functions, `pointer-reached functions reading v0 or v32-v63 on entry (must be none): none`.
+  - `tools/switch_check.py --image out/renut_image.bin --gen app/generated --toml dist/switch/itc-nx/renut.toml` -> `332 switches, 227 indirect`, `truncated: 0`, `wrong targets: 0`, `missed: 0`, `extra cases: 0`, `table jumps with no generated code: 0`.
+  - `tools/arm_forms_check.py` -> **`all claims hold`**.
+  - `tools/arm_cost_census.py app/out/switch-pgo-use/renut` -> `outline: 0 in 0 functions`; `llsc: 3722 in 1230`; `tls: 3526 in 1247 (261 in 175 game)`.
+  - `tools/find_self_loops.py app/out/switch-pgo-use/renut` -> `30 self-branches, 7 in recompiled functions` (`0` added in Round 2).
+- **PC Final Verify (`verify_final_quest` & `verify_final_ta`):**
+  - Both runs (`SMAA` peaking at `279` and `283` frames/10s): `native copies: 308 reached, 308 on (0 direct, no guard); bulk copies (banjo_cpu_native_bulk on): 256 of 369 reached, 256 on`; `40,597` (`quest`) and `40,779` (`ta`) bulk calls compared (`26,777` and `26,781` on `sub_8258CAA0`), **`0` differences**.
+  - `flush-mode flow`: `360,814,606` / `359,686,412` checks (`0` switches); `RO constants`: `77,160,982` / `77,023,212`; `promoted indirect calls`: `42,247,613` / `42,195,634`; `PCR critsec owners`: `735,814` / `737,155`; `r1 mirror`: `117,704,207` / `117,595,531` calls; `call reload forwards`: `319,142` / `319,824`; `stack forwards`: `3,639,812` / `3,604,312` -> **`0` differences**, **`0` runtime errors** (only the 4 expected x86 startup `FormsSelfCheck` `fcti*(nan)` lines).
+- **Switch Guard Final (`emu_guard_final`, `app/out/switch-guard/renut.nro`, `145 s`, `banjo_cpu_verify=true`, `banjo_renut_snapshot_deltas_verify=true`):**
+  - `44,582 of 44,582` AArch64 instruction forms; `native copies: 338 reached, 338 on`; `bulk copies: 280 of 369 reached, 280 on`; **`7,363,897` calls compared, `0` differences** (`sub_8258CAA0 ON`: `3,485,303` compared, **`0` differences**).
+  - `banjo_renut_snapshot_deltas_verify`: `23,160` + `16,394` draws checked, **`0` differ**.
+- **Switch PGO+LTO Release (`app/out/switch-pgo-use/renut.nro`):**
+  - `emu_pgo_use_ta_dock` (`1080p`): W12 `27.95 fps`, W13 `29.60 fps`, W14 `29.95 fps` (`1% low 24.77`, `rt 18.26 ms`).
+  - `emu_pgo_use_ta_hh` (`1280x720`): W12 `28.55 fps`, W13 `29.65 fps`, W14 `30.00 fps` (`1% low 28.88`, `rt 18.25 ms`).
+  - `emu_pgo_use_quest_dock2` (`1080p` Multi-Car): W12 `29.10 fps`, W13 `28.91 fps` (`rt 17.89 ms`), W14 `29.95 fps` (`1% low 25.50`, `rt 20.18 ms`).
+  - `emu_pgo_use_quest_hh` (`1280x720` Multi-Car): W12 `28.95 fps`, W13 `26.35 fps`, W14 `27.81 fps` (`1% low 14.95`, `rt 20.46 ms`).
+  - **`0` `[error]` lines** across all `switch-pgo-use` runs and **`0` PGO mismatches**.
