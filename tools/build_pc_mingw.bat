@@ -7,12 +7,13 @@ rem   BUILD_DIR (env) defaults to app\out\pc; RENUT (env) = ON builds Renut's re
 setlocal
 set "ROOT=%~dp0.."
 set "MSYS=%USERPROFILE%\msys64\ucrt64\bin"
+set "MSYS_FWD=%MSYS:\=/%"
 set "PATH=%MSYS%;%PATH%"
 rem plume builds its D3D12 backend on Windows too; MinGW's own d3d12.h is older than the Agility SDK headers this code
 rem uses (D3D12_HEAP_TYPE_GPU_UPLOAD, dxguids.h), so the MSYS2 directx-headers package's folder is on the include path.
 rem The headers are vendored in app\thirdparty\dx12_headers (from MSYS2's directx-headers) with their MSVC-only
 rem struct-return branch turned on for this GNU-ABI compiler; the D3D12 backend is compiled but never selected here.
-set "DXINC=%ROOT%\app\thirdparty\dx12_headers;%USERPROFILE%/msys64/ucrt64/include/dxguids"
+set "DXINC=%ROOT%\app\thirdparty\dx12_headers;%USERPROFILE:\=/%/msys64/ucrt64/include/dxguids"
 if "%BUILD_DIR%"=="" set "BUILD_DIR=%ROOT%\app\out\pc"
 if "%REXSDK_DIR%"=="" set "REXSDK_DIR=%ROOT%\sdk"
 if "%RENUT%"=="" set "RENUT=ON"
@@ -22,8 +23,8 @@ if not exist "%ROOT%\app\generated\rexglue.cmake" (
 )
 if not exist "%BUILD_DIR%\CMakeCache.txt" (
   cmake -S "%ROOT%\app" -B "%BUILD_DIR%" -G Ninja -DCMAKE_BUILD_TYPE=Release ^
-    -DCMAKE_C_COMPILER="%MSYS%/clang.exe" -DCMAKE_CXX_COMPILER="%MSYS%/clang++.exe" ^
-    "-DCMAKE_C_FLAGS=-march=x86-64-v2 -isystem %ROOT%\app\thirdparty\dx12_headers -isystem %USERPROFILE%/msys64/ucrt64/include/dxguids" "-DCMAKE_CXX_FLAGS=-march=x86-64-v2 -isystem %ROOT%\app\thirdparty\dx12_headers -isystem %USERPROFILE%/msys64/ucrt64/include/dxguids" ^
+    -DCMAKE_C_COMPILER="%MSYS_FWD%/clang.exe" -DCMAKE_CXX_COMPILER="%MSYS_FWD%/clang++.exe" ^
+    "-DCMAKE_C_FLAGS=-march=x86-64-v2 -isystem %ROOT%\app\thirdparty\dx12_headers -isystem %USERPROFILE:\=/%/msys64/ucrt64/include/dxguids" "-DCMAKE_CXX_FLAGS=-march=x86-64-v2 -isystem %ROOT%\app\thirdparty\dx12_headers -isystem %USERPROFILE:\=/%/msys64/ucrt64/include/dxguids" ^
     -DREXGLUE_USE_D3D12=OFF -DREXGLUE_USE_VULKAN=ON -DREXGLUE_ENABLE_TRACY=OFF ^
     "-DREXSDK_DIR=%REXSDK_DIR%" -DBANJO_RENUT_RENDERER=%RENUT% || exit /b 1
 )

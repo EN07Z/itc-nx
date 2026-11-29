@@ -31,7 +31,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ZSTD = next((p for p in (r'%USERPROFILE%\msys64\ucrt64\bin\zstd.exe', r'%USERPROFILE%\msys64\usr\bin\zstd.exe',
+ZSTD = next((p for p in (os.path.expanduser(r'~\msys64\ucrt64\bin\zstd.exe'), os.path.expanduser(r'~\msys64\usr\bin\zstd.exe'),
                         r'C:\devkitPro\msys2\usr\bin\zstd.exe', shutil.which('zstd')) if p and os.path.isfile(p)), 'zstd')
 # dmc_devil-nx (4858b474, Phase 3: its 35,734-shader package): the zstd runs of 300 files each, up to 8 at a time instead
 # of one after another. Each file is compressed alone with the same dictionary into a file of its own, so every frame,

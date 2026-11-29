@@ -6,7 +6,7 @@
 # app\out\<-Build> copied to its SD at each run (katamari-nx's folder and NRO are left alone).
 param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch")
 $root = Split-Path -Parent $PSScriptRoot
-$ryu = "<RECOMPS>\publish\Ryujinx.exe"
+$ryu = if ($env:RYUJINX_EXE) { $env:RYUJINX_EXE } else { Join-Path $env:USERPROFILE "Documents\recomps\publish\Ryujinx.exe" }
 $data = Join-Path $root "ryu-new"
 # Ryujinx starts an NRO without argv: the app then takes REX_SWITCH_FALLBACK_EXE (app/CMakeLists.txt) as its own path.
 $sd = Join-Path $data "sdcard\switch\itc-nx"

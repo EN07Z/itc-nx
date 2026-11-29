@@ -8,8 +8,8 @@
 param([int]$Seconds = 420, [string]$Name = "rdc", [string]$Toml = "", [string]$Times = "330", [double]$MinCommitGB = 8)
 $root = Split-Path -Parent $PSScriptRoot
 # renut-ultimate (2026-11-13): the RenderDoc folder from RENDERDOC_DIR, else banjo-nx's copy.
-$rdcDir = if ($env:RENDERDOC_DIR) { $env:RENDERDOC_DIR } else { "<RECOMPS>\renderdoc" }
-$ryu = "<RECOMPS>\publish\Ryujinx.exe"
+$rdcDir = if ($env:RENDERDOC_DIR) { $env:RENDERDOC_DIR } else { Join-Path $env:USERPROFILE "Documents\recomps\renderdoc" }
+$ryu = if ($env:RYUJINX_EXE) { $env:RYUJINX_EXE } else { Join-Path $env:USERPROFILE "Documents\recomps\publish\Ryujinx.exe" }
 $data = Join-Path $root "ryu-new"
 $sd = Join-Path $data "sdcard\switch\itc-nx"
 $nro = Join-Path $sd "itc-nx.nro"

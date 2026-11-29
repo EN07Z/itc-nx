@@ -5,10 +5,10 @@
 # The window is shown (Renut presents only with a swapchain). Stops only the processes it started (found by path).
 #   powershell -File tools/run_pc_rdc.ps1 -Seconds 60 -Name pc_rdc1 -Times "25" [-Extra "--input_script=..."]
 param([int]$Seconds = 60, [string]$Name = "pc_rdc", [string]$Times = "25", [string]$Extra = "",
-      [string]$Game = "<RECOMPS>/itc/game/extracted")
+      [string]$Game = "$env:USERPROFILE/Documents/recomps/itc/game/extracted")
 $root = Split-Path -Parent $PSScriptRoot
-$rdcDir = if ($env:RENDERDOC_DIR) { $env:RENDERDOC_DIR } else { "<RECOMPS>\renderdoc" }
-$msysBin = "%USERPROFILE%\msys64\ucrt64\bin"
+$rdcDir = if ($env:RENDERDOC_DIR) { $env:RENDERDOC_DIR } else { Join-Path $env:USERPROFILE "Documents\recomps\renderdoc" }
+$msysBin = Join-Path $env:USERPROFILE "msys64\ucrt64\bin"
 if ((Test-Path $msysBin) -and -not ($env:PATH -split ';' -contains $msysBin)) { $env:PATH = "$msysBin;$env:PATH" }
 $dir = Join-Path $root "app\out\pc"
 $exe = Join-Path $dir "renut.exe"

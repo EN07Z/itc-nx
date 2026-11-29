@@ -3,7 +3,7 @@
 **Created:** 2026-11-28
 **Worktree:** `D:\itc\itc-nx-ultimate` (branch `ultimate`)
 **Original repo & shipped release:** `D:\itc\itc-nx` (`8fac3d1f`), `D:\itc\builds\2026-11-28_0632_final\COPY_TO_SD_switch_itc-nx\itc-nx.nro`
-**Base:** `<RECOMPS>\base` (unpacked copy of `renut_nx_ultimate_base` at **port 393**)
+**Base:** `<BASE_DIR>` (unpacked copy of `renut_nx_ultimate_base` at **port 393**)
 **Title / XDK:** Import Tuner Challenge (`555307EE`), single executable (`default.xex`), Direct3D / XDK `2.0.3215` (no Title Update, no DLC)
 
 ## 1. Lineage

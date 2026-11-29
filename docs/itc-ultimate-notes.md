@@ -32,11 +32,11 @@
 - **HUD colour note (PC vs Switch):** Both this rebased Switch build (`emu_verify1` / `emu_final`) and the reference `D:\itc\builds\2026-11-28_0632_final\COPY_TO_SD_switch_itc-nx\itc-nx.nro` (`emu5_warm`) render identical highway/car scenes with cyan HUD speed digits and blue tach needle on `deko3d`, while PC Vulkan renders yellow-green digits and red tach needle. Parity with the reference Switch NRO is 100%; left untouched (pre-existing `deko3d` color-mask/blend difference in ITC's HUD shader).
 
 ## Step 8 — Media Review & Web Installer Compatibility
-Measured sizes of `<RECOMPS>\itc\game\extracted\DATA`:
+Measured sizes of `<GAME_DIR>\DATA`:
 - **Total extracted disc:** `221` files, `3,364,116,477 B` (`3,208 MiB`, or `~3,199 MB` excluding `$SystemUpdate/`).
 - **`DATA/BUILD/TXR/BUILD.DAT` (`878.91 MiB`) & `BUILD_CRS.DAT` (`1,770.96 MiB`):** Packed internally with Genki UCL NRV2B-8 chunks alongside uncompressed tables/headers (`16 MiB` sample `zlib -1`: `93.8%` and `94.2%`).
 - **`DATA/AUDIO/*.xwb` (`102` files, `67.92 MiB`), `.xsb` (`19` files, `0.01 MiB`), `.xgs` (`1` file):** XMA streams (`BGM_SYSTEM.xwb` `5.21 MiB` -> `zlib -1` `99.3%`). Re-encoding `.xwb` to `.xmop` (`RXXMAPK1`) would save ~`25–40 MiB` if added to `installer`.
-- **`DATA/TXR/MOVIE/*.wmv` (`12` ASF/WMV3 files, `477.88 MiB`):** Already video-compressed (`OPENING.wmv` -> `zlib -1` `99.1%`). The NRO builds `RENUT_NXVIDEO=ON` (`switch-ffmpeg` NVDEC), so rewriting the 12 ASF movies to H.265 in `installer` (per `docs/media-compression.md`, ~`34–39%` of original) would shrink movies to ~`165–186 MiB` (saving ~`290–310 MiB`), dropping packaged SD size from the current `installer` (`<RECOMPS>\itc\installer`, read-only, untouched: ZXC on `.wmv` + LZ4 on `.*` = `3,199 MB -> 2,706 MB`) down to ~`2.35–2.39 GB`.
+- **`DATA/TXR/MOVIE/*.wmv` (`12` ASF/WMV3 files, `477.88 MiB`):** Already video-compressed (`OPENING.wmv` -> `zlib -1` `99.1%`). The NRO builds `RENUT_NXVIDEO=ON` (`switch-ffmpeg` NVDEC), so rewriting the 12 ASF movies to H.265 in `installer` (per `docs/media-compression.md`, ~`34–39%` of original) would shrink movies to ~`165–186 MiB` (saving ~`290–310 MiB`), dropping packaged SD size from the current `installer` (`<INSTALLER_DIR>`, read-only, untouched: ZXC on `.wmv` + LZ4 on `.*` = `3,199 MB -> 2,706 MB`) down to ~`2.35–2.39 GB`.
 - **Switch Release Shader Layout (`tools/renut_release_shaders.py --keep out/itc_runtime_shaders.json`):** Verified clean split between `13` runtime-only shaders embedded raw inside the release NRO (`app/out/renut_switch_release/`) and all `528` shaders packaged externally into `deko3d_glsl.bin` (`855 KB`, `875,776 B`), matching `installer` expectations.
 
 ## Step 9 — PGO & LTO Build (`switch-pgo-use`)
