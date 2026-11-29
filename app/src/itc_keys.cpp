@@ -137,3 +137,20 @@ std::atomic<uint64_t> g_banjo_game_frames{0};
 // renut_engine/cvar_menu.cpp's toml writer (N&B's in-game settings menu, not built): the keyboard controls dialog
 // calls it after a rebind. Not written here: the toml a test or the user wrote stays as it is.
 void RenutSaveConfig() {}
+
+#include <atomic>
+#include <rex/cvar.h>
+
+REXCVAR_DEFINE_BOOL(itc_hand_ring_alloc, true, "ITC/CPU",
+                    "Hand-written native of Genki's 16-byte ring allocator (sub_8258CAA0): skips dead prologue frame writes, "
+                    "unused context write-backs, and checks its page card once; slow path falls back")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+namespace itc::cpu {
+std::atomic<uint8_t> g_ring_alloc_state{0};
+uint8_t InitRingAllocState() {
+  const uint8_t s = REXCVAR_GET(itc_hand_ring_alloc) ? 2 : 1;
+  g_ring_alloc_state.store(s, std::memory_order_relaxed);
+  return s;
+}
+}  // namespace itc::cpu

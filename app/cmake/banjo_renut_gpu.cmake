@@ -136,7 +136,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 # have function-local statics from other ports since. A port that checks its statics turns it on.
 option(SSASR_NO_THREADSAFE_STATICS_MORE "Ten more of the game thread's renderer files without thread-safe statics" ON)
 if(SSASR_NO_THREADSAFE_STATICS_MORE)
-    set_source_files_properties(
+    set_property(SOURCE
         # ssasr-nx (2026-11-26, batch 4 #18, the user: "Do all 50 in current batch please"): the game thread's per-draw
         # files too (the delta chain, the setters and their hooks, the callbacks, the stack headers, the gamma note):
         # their function-local statics are a key's value (the same whichever thread sets it), a log count, or

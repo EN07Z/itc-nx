@@ -960,7 +960,7 @@ inline bool S4ep2MergeShaderInputsOn() {
   return on;
 }
 
-bool SameReference(const plume::RenderBufferReference &a, const plume::RenderBufferReference &b) {
+inline bool SameReference(const plume::RenderBufferReference &a, const plume::RenderBufferReference &b) {
   return a.ref == b.ref && a.offset == b.offset;
 }
 
@@ -989,8 +989,8 @@ bool SasrtExpNoExports() {
   return on;
 }
 
-void SetViewport(plume::RenderCommandList *cmd, const plume::RenderViewport &viewport,
-                 const plume::RenderRect &scissor_in, uint32_t color_count) {
+inline void SetViewport(plume::RenderCommandList *cmd, const plume::RenderViewport &viewport,
+                        const plume::RenderRect &scissor_in, uint32_t color_count) {
   plume::RenderRect scissor = scissor_in;
   if (SasrtExpShadowNofill() && color_count == 0 && viewport.width == 1024.0f && viewport.height == 1024.0f) [[unlikely]]
     scissor = plume::RenderRect(0, 0, 1, 1);
@@ -1003,25 +1003,25 @@ void SetViewport(plume::RenderCommandList *cmd, const plume::RenderViewport &vie
   const bool more = count > g_bound.viewport_count;
   if (!g_bound.viewport_set || more || v.x != viewport.x || v.y != viewport.y ||
       v.width != viewport.width || v.height != viewport.height ||
-      v.minDepth != viewport.minDepth || v.maxDepth != viewport.maxDepth) {
+      v.minDepth != viewport.minDepth || v.maxDepth != viewport.maxDepth) [[unlikely]] {
     const plume::RenderViewport viewports[d3d::kMaxRenderTargets] = {viewport, viewport, viewport,
                                                                      viewport};
     cmd->setViewports(viewports, count);
     g_bound.viewport = viewport;
   }
   if (!g_bound.viewport_set || more || r.left != scissor.left || r.top != scissor.top ||
-      r.right != scissor.right || r.bottom != scissor.bottom) {
+      r.right != scissor.right || r.bottom != scissor.bottom) [[unlikely]] {
     const plume::RenderRect scissors[d3d::kMaxRenderTargets] = {scissor, scissor, scissor, scissor};
     cmd->setScissors(scissors, count);
     g_bound.scissor = scissor;
   }
-  if (!g_bound.viewport_set || more)
+  if (!g_bound.viewport_set || more) [[unlikely]]
     g_bound.viewport_count = count;
   g_bound.viewport_set = true;
 }
 
-void SetRootDescriptor(plume::RenderCommandList *cmd, const plume::RenderBufferReference &ref,
-                       uint32_t index) {
+inline void SetRootDescriptor(plume::RenderCommandList *cmd, const plume::RenderBufferReference &ref,
+                              uint32_t index) {
   if (g_bound.root_set[index] && SameReference(g_bound.roots[index], ref))
     return;
   cmd->setGraphicsRootDescriptor(ref, index);
@@ -1029,8 +1029,8 @@ void SetRootDescriptor(plume::RenderCommandList *cmd, const plume::RenderBufferR
   g_bound.root_set[index] = true;
 }
 
-void SetVertexBuffer(plume::RenderCommandList *cmd, const plume::RenderVertexBufferView &view,
-                     const plume::RenderInputSlot &slot) {
+inline void SetVertexBuffer(plume::RenderCommandList *cmd, const plume::RenderVertexBufferView &view,
+                            const plume::RenderInputSlot &slot) {
   Bound::Stream &b = g_bound.streams[slot.index];
   if (b.set && SameReference(b.view.buffer, view.buffer) && b.view.size == view.size &&
       b.slot.stride == slot.stride && b.slot.classification == slot.classification)
@@ -1041,7 +1041,7 @@ void SetVertexBuffer(plume::RenderCommandList *cmd, const plume::RenderVertexBuf
   b.slot = slot;
 }
 
-void SetIndexBuffer(plume::RenderCommandList *cmd, const plume::RenderIndexBufferView &view) {
+inline void SetIndexBuffer(plume::RenderCommandList *cmd, const plume::RenderIndexBufferView &view) {
   const plume::RenderIndexBufferView &b = g_bound.index;
   if (g_bound.index_set && SameReference(b.buffer, view.buffer) && b.size == view.size &&
       b.format == view.format)
@@ -1827,7 +1827,7 @@ bool LogLimited(uint32_t &counter, uint32_t limit);
 
 // The cards: the guest window's first MB (rex::memory::g_store_cards, a runtime variable this file cannot link to on
 // Windows, where the runtime is a DLL).
-u8 *StoreCards() {
+[[gnu::always_inline]] inline u8 *StoreCards() {
   static u8 *const cards = REX_KERNEL_MEMORY()->virtual_membase();
   return cards;
 }
@@ -1835,7 +1835,7 @@ u8 *StoreCards() {
 // The physical address of the guest memory at 'data' (a pointer into the raw physical view, or into the guest window at
 // a guest address of one of the views of physical memory: a vertex or index buffer's CPU address, where the game wrote
 // it), or UINT32_MAX for anything else.
-u32 PhysicalOf(const u8 *data) {
+[[gnu::always_inline]] inline u32 PhysicalOf(const u8 *data) {
   static const u8 *const physical = GuestPhysicalPtr<const u8>(0);
   const uintptr_t raw = uintptr_t(data) - uintptr_t(physical);
   if (raw < 0x20000000u)
@@ -4481,12 +4481,12 @@ inline void SetLoopConstants(SharedConstants &sc, const d3d::Device &dev) {
 bool g_draw_sc_clip_plane = false;
 inline void SetUserClipPlane(SharedConstants &sc, const d3d::Device &dev, uint64_t vs_hash) {
   static const bool skip = REXCVAR_GET(deadpool_clip_plane_skip);
-  float plane[4] = {};
   const u32 clip_control = dev.m_ControlPacket.ClipControl;
   const u32 bits = clip_control & 0x3Fu;
   const bool active = bits && !(clip_control & 0x10000u) && banjo::renut_gpu::UserClipPlaneOn();
   if (skip && !active && &sc == &g_draw_sc && !g_draw_sc_clip_plane)
     return;  // deadpool-nx: zeros there already
+  float plane[4] = {};
   if (active) {
     if (bits & 1u) {
       for (u32 i = 0; i < 4; ++i)
@@ -4609,12 +4609,7 @@ TextureFetch DeviceTextureFetch(const d3d::Device &dev, u32 r) {
 // device's pointer, and SetTexture(NULL) leaves the fetch constant as it was, so a draw after it still samples that texture.
 // The slot's last texture is the one those fetch words came from.
 u32 g_fetch_owner[d3d::kTextureFetchSlots] = {};
-inline u32 SlotTextureVa(const GuestDevice &device, u32 r) {
-  const u32 va = device.U32(d3d::kDeviceOffsetTextures + r * 4);
-  if (va) {
-    g_fetch_owner[r] = va;
-    return va;
-  }
+[[gnu::noinline]] u32 SlotTextureVaSlow(const GuestDevice &device, u32 r) {
   if (!g_fetch_owner[r] || !banjo::renut_gpu::FetchOverPointerOn())
     return 0;
   const TextureFetch fetch = DeviceTextureFetch(device.dev(), r);
@@ -4641,6 +4636,15 @@ inline u32 SlotTextureVa(const GuestDevice &device, u32 r) {
     }
   }
   return g_fetch_owner[r];
+}
+
+[[gnu::always_inline]] inline u32 SlotTextureVa(const GuestDevice &device, u32 r) {
+  const u32 va = device.U32(d3d::kDeviceOffsetTextures + r * 4);
+  if (va) [[likely]] {
+    g_fetch_owner[r] = va;
+    return va;
+  }
+  return SlotTextureVaSlow(device, r);
 }
 
 // banjo-nx (deko3d renderer, docs/deko3d-renderer.md): the sampler words hold the sampler id where a texture handle has
@@ -5044,7 +5048,7 @@ void BindingWords(const TextureBinding &binding, const TextureFetch &fetch, u32 
 // sasrt-nx (2026-10-29, sasrt_renut_texture_memo_fetch_only): a slot's guest header, or for a slot bound by its fetch
 // constant alone a zero header standing in for it: the memo, the slot's last answer, the recorded draw's and the chain's
 // reuse checks answer it by its fetch words, which every one of them compares too.
-const d3d::BaseTexture *SlotHeader(u32 va) {
+[[gnu::always_inline]] inline const d3d::BaseTexture *SlotHeader(u32 va) {
   static const d3d::BaseTexture kNone{};
   return va ? GuestPtr<const d3d::BaseTexture>(va) : banjo::renut_gpu::TextureMemoFetchOnlyOn() ? &kNone : nullptr;
 }
@@ -6541,8 +6545,8 @@ inline uint64_t HashMix(uint64_t h, uint64_t v) {
   return h;
 }
 
-void BindHashed(plume::RenderCommandList *cmd, const plume::RenderVertexBufferView &view,
-                const plume::RenderInputSlot &slot) {
+inline void BindHashed(plume::RenderCommandList *cmd, const plume::RenderVertexBufferView &view,
+                       const plume::RenderInputSlot &slot) {
   if (g_bound_stream_count < kMaxVertexStreams) {
     g_bound_stream_list[g_bound_stream_count++] = {view.buffer.ref, view.buffer.offset,
                                                    uint64_t(view.size) << 32 | slot.stride,

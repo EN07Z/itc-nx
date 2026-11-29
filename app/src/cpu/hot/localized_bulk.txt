@@ -267,7 +267,6 @@
 8245F640 2 console samples, 14 instructions, 0 direct callees
 8210B5B8 2 console samples, 38 instructions, 0 direct callees
 82108458 2 console samples, 68 instructions, 0 direct callees
-82109560 2 console samples, 164 instructions, 4 direct callees
 8258FC90 2 console samples, 20 instructions, 3 direct callees
 8258CA50 2 console samples, 14 instructions, 0 direct callees
 8258E868 2 console samples, 32 instructions, 0 direct callees
@@ -322,7 +321,6 @@
 8212C6D0 PC profile (full): score=34, 266 instructions, 8 direct callees
 820F7AA0 PC profile (full): score=33, 180 instructions, 7 direct callees
 820F7468 PC profile (full): score=33, 74 instructions, 0 direct callees
-82597E58 PC profile (full): score=33, 97 instructions, 0 direct callees
 820FC900 PC profile (full): score=33, 885 instructions, 13 direct callees
 82091A98 PC profile (full): score=33, 19 instructions, 0 direct callees
 82596D48 PC profile (full): score=32, 72 instructions, 9 direct callees

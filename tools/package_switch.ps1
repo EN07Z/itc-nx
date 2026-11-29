@@ -45,10 +45,12 @@ if ($releaseShaders) {
     if (-not (Test-Path $glsl)) { throw "BANJO_RENUT_RELEASE_SHADERS=ON but missing $glsl (run tools/renut_release_shaders.py first)" }
     Copy-Item $glsl $sd -Force
 }
-foreach ($cacheName in @("deko3d_shaders_f77247.bin", "deko3d_shaders.bin")) {
+foreach ($cacheName in @("deko3d_shaders_f77247.bin", "deko3d_shaders_f77247.bin.idx", "deko3d_shaders.bin", "deko3d_shaders.bin.idx")) {
     $cache = Join-Path $root "out\deko3d_shaders\$cacheName"
     if (Test-Path $cache) { Copy-Item $cache $sd -Force }
 }
+$plist = Join-Path $root "out\pipeline_list_merged.bin"
+if (Test-Path $plist) { Copy-Item $plist (Join-Path $sd "pipeline_list.bin") -Force }
 if ($Guard) {
     $g = Join-Path $root $Guard
     if (-not (Test-Path (Join-Path $g "renut.nro"))) { throw "no guard NRO at $g" }
