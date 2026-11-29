@@ -1,157 +1,85 @@
-<h1 align=center>renut_nx_ultimate_base</h1>
+<h1 align=center>shutokou-nx</h1>
 
-<p align=center>The Renut renderer for Nintendo Switch ports of Xbox 360 games, with every universal fix and optimisation of the ports so far in one place.</p>
-
-Each Switch port of an Xbox 360 game here (Banjo-Kazooie: Nuts & Bolts, Kameo, Halo 3, Viva Piñata, Ridge Racer 6, Sonic &
-All-Stars Racing Transformed, Blur, Pac-Man CE DX, Bangai-O HD and the others) carries its own copy of
-[reNut](https://github.com/masterspike52/reNut)'s Direct3D-level renderer on deko3d, and each copy fixed things the others
-never met. This repository puts them together: [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx) 1.0.1 with
-the universal fixes and optimisations of the other ports applied to it, port by port, each with its source, its tests and
-its switch. A new port starts from here instead of from one game's copy.
+<p align=center>Nintendo Switch &amp; PC static recompilation of <strong>Import Tuner Challenge</strong> (<em>Shutokou Battle X</em>), built with ReXGlue and reNut on deko3d from <a href="https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base">renut_nx_ultimate_base</a>.</p>
 
 > [!NOTE]
-> As checked in, this builds **Beautiful Katamari**: the game layer (code generation manifest, hooks, keys, hand-written
-> functions) is katamari-nx's. The renderer, the shader translator, plume, the SDK and the tools are the shared part. You
-> need your own copy of a game to build anything; this repository holds no game files and no code generated from a game.
+> **Live Web Installer:** Use [**shutokou-nx-installer**](https://en07z.github.io/shutokou-nx-installer/) ([GitHub repo](https://github.com/EN07Z/shutokou-nx-installer)) to build the Switch SD card package directly in your browser from your own Xbox 360 disc (`.iso`) or extracted game files.  
+> This repository contains **no game files and no game-generated code**. You must supply your own legally obtained copy of *Import Tuner Challenge* (`555307EE`).
 
-## What's in it
+## Overview
 
-Every fix, with its source port and commit, the evidence for it, how it was tested here and its switch, is in
-[docs/ultimate-fixes.md](docs/ultimate-fixes.md); [docs/changelog.md](docs/changelog.md) has one line per port. In short:
+- **Target game:** *Import Tuner Challenge* (Title ID `555307EE`, XDK `2.0.3215`, single executable `default.xex`; no Title Update or DLC)
+- **Switch release:** Version `0.5.0`, author `EN07Z` (`sdmc:/switch/itc-nx/itc-nx.nro`)
+- **Targets:** Nintendo Switch (`deko3d` via plume, built with `BANJO_PGO=use`, `BANJO_SWITCH_LTO=ON`, `BANJO_RENUT_RELEASE_SHADERS=ON`) and PC (Vulkan via MSYS2 UCRT64 Clang, used for code generation, censuses, and guard verification)
+- **Minimum Switch resolution:** `1280x720` handheld / `1920x1080` docked (`banjo_renut_dynamic_resolution_handheld` disabled), with SMAA (`banjo_renut_smaa_after_ps = "60025B9099AE93EA"`)
 
-<div align="center">
+## Port & Optimization Highlights
 
-| Area | What the base has | From |
-| --- | --- | --- |
-| Clipping, geometry, depth | the user clip enable at every command list, the game's clip plane for every vertex shader, both cull bits, vertex kill only when every vertex is killed; strip restarts, export-only shaders, finite vertex floats, missing inputs; the game's depth bias, compressed depth decompressed before a read, the EDRAM depth restore; `invariant gl_Position` so depth-equal passes cover the same pixels | rr6-nx, kameo-nx, vivapinata-nx, keflings-nx, halo3-nx, sasrt-nx, dishonored-nx |
-| Textures, targets, resolves | the fetch constant over SetTexture's pointer, fetch signs, exponents and integer formats, volumes, DXT3A; Kameo's hand-overs, gamma targets, 16-bit fixed targets, one EDRAM view through another, resolves that keep their target, occlusion queries; the 7e3 clamp; zero-level textures watched until their data comes | rr6-nx, kameo-nx, halo3-nx, sasrt-nx, vivapinata-nx, blur-nx, dishonored-nx |
-| Command buffers, memexport | replays inheriting the running device, recorded shader binds, memexport in place, tiles run once for every predicated tile | halo3-nx, sasrt-nx, vivapinata-nx |
-| Shader translator and passes | each fetch's own filters and LOD bias, the cube op, tessellation, indexed literals, raw vertex fetch; the fetch spec, plain fetches, the shader rounds (GPU items with in-run A/B targets), early alpha kill, the vertex fetch types | vivapinata-nx, kameo-nx, sasrt-nx, banjo-nx, feedingfrenzy-nx, dishonored-nx |
-| Renderer speed | small captures, the stream cache, NEON delta masks, the texture memo, specialised pipelines, resolves skipped or copied, the render queue as a lock-free ring, dynamic resolution, SMAA | bangaio-nx, kameo-nx, sasrt-nx, vivapinata-nx, sa2-nx, dishonored-nx |
-| Generated code and machine copies | the post-codegen passes (flush-mode flow, single floats, vector forms, dcbz as DC ZVA, stack forwarding); machine copies of hot functions in place, with whole-program register liveness and a guard that compares them with the original | banjo-nx, sa2-nx, sasrt-nx, blur-nx, katamari-nx |
-| Memory, threads, audio, SDK | a memory governor, guest thread stacks pooled (8 MB each), the SDK in the Switch's LTO and PGO, event waits on an address, lock-free XMA kicks (off), the XMA frame cache, rumble, guest sign-in for players 2-4, the time asleep not reaching the game, multi-disc games, LZ4-packed game files | sasrt-nx, blur-nx, feedingfrenzy2-nx, mk9-nx, ds3-nx, LostOdysseyRecomp |
+- **XDK `2.0.3215` Rendering Layer:** Implemented `kVertexShaderContainer = 0x250`, XDK `2.0.3215` D3D device offsets & command-buffer hooks, `0x102A0E0x` shader headers, and SMAA composite detection.
+- **`XenosRecomp` Switch Shader Fix:** Added `SpliceOutlinedBranches` in [app/thirdparty/reblue-XenosRecomp/XenosRecomp/shader_recompiler.cpp](app/thirdparty/reblue-XenosRecomp/XenosRecomp/shader_recompiler.cpp) to eliminate `switch(pc)` state machines (`10,990–14,008` instructions, `255` GPRs, `32–36 KB` local scratch -> `606–630` instructions, `35–36` GPRs, `0` scratch on Car Select and Interior Camera pixel shaders).
+- **`deko3d` & Draw-Path Tuning:** Enabled `banjo_deko3d_uam_pressure` (`UAM_BANJO_FLAGS=77247`, shipped prebuilt DKSH cache `deko3d_shaders_f77247.bin` + `.idx`), `asura_renut_clear_binds_cleared_only`, `deadpool_drop_unused_depth`, `banjo_renut_deferred_chain`, `asura_deko3d_vtx_state_dedupe`, MeshObject descriptor-keyed 2-way cache, and inlined hot draw helpers in [draw.cpp](app/src/renut_engine/gpu/render/draw.cpp).
+- **CPU Hot Natives & Verified Codegen ([docs/itc-near-exact.md](docs/itc-near-exact.md)):**
+  - Hand-written native Genki 16-byte ring allocator `banjo::hand::n_8258CAA0::Native` (`itc_hand_ring_alloc`) + `4` CRT/helper entries in [app/src/cpu/hot/hand.txt](app/src/cpu/hot/hand.txt).
+  - `369` guard-verified localized bulk copies in [app/src/cpu/hot/localized_bulk.txt](app/src/cpu/hot/localized_bulk.txt) (`0` differences across `7,363,897` compared Switch guard calls and PC verify runs).
+  - Census-cleared near-exact codegen (`BLUR_FPCR_ONE_MODE`, `BLUR_NEAR_EXACT`, `BLUR_NX_R1_ASSUME`, `SSASR_CALL_RELOADS`, `BLUR_LOCALIZE_ABI_TRUST`, `BANJO_GENERATED_NO_TRAPPING_MATH`, `SSASR_RELAXED_FLOATS`, and `SSASR_NON_EXACT` with `16` poll functions preserved in [app/config/loose_barriers_keep.txt](app/config/loose_barriers_keep.txt)).
+  - Merged PGO+LTO profile counts checked into `pgo-inplace/` (`499` `.gcda` count files, no game code or data).
+- **Audio & Core Pinning:** `banjo_renut_core_layout`, `asura_guest_main_priority_30`, `sasrt_gpu_vs_input_mask`, `audio_xma_kick_without_lock`, `audio_xma_kick_wake_idle_only`, `audio_switch_pump_pairs`, and `switch_thread_cores`.
 
-</div>
+## Installing on Nintendo Switch
 
-Each fix keeps its source port's switch name. Nearly all are on by default; [docs/off-by-default.md](docs/off-by-default.md)
-lists the ones that are not and why (a fix one game needs that breaks another's picture, a faster form that is not exact,
-a speed-up the console measured as slower, a trial). Any of them can be set from a game's toml.
+For players, the easiest path is the [**shutokou-nx web installer**](https://en07z.github.io/shutokou-nx-installer/):
 
-## Defaults a new port settles
+1. Open https://en07z.github.io/shutokou-nx-installer/ in Chrome or Edge.
+2. Select your legally obtained *Import Tuner Challenge* Xbox 360 `.iso` or extracted game folder (`default.xex`, `DATA/`).
+3. Click **Create itc-nx.zip** — the browser extracts & compiles all `515` disc shaders (`+ 13` runtime shaders in the NRO = `528` total), builds `deko3d_glsl.bin` and the `f77247` DKSH cache (`deko3d_shaders_f77247.bin` + `.idx`), LZ4/ZXC packs game archives (`3,199 MB -> 2,706 MB`), and streams `itc-nx.zip`.
+4. Extract `itc-nx.zip` to the root of your Switch SD card (`sdmc:/switch/itc-nx/`). If updating from an older unpacked install, delete `sdmc:/switch/itc-nx/game_root/` first.
+5. In **Sphaira**, select *Import Tuner Challenge*, press **X** -> **Install Forwarder**, set **Address Space** to **39-bit**, and launch from the Home Screen.
 
-- **SMAA is on** (`banjo_renut_smaa`) but runs only right after the draw whose pixel shader is listed in
-  `banjo_renut_smaa_after_ps`: until a game lists its own final composite (the last full-screen draw before the HUD), the
-  10 s log line says "SMAA ... 0 frames". `banjo_renut_diag_draw_log_s` logs a frame's draws to find it.
-- **MSAA is off** (`msaa_level` 1). A game's own sample count changes its picture: the port's decision.
-- **The keys of off-by-default.md section 1** fix one game's picture and break another's: a game turns one on only after
-  its own comparison shows the same fault.
-- **The machine copies' register liveness** relies on the 360 calling convention: check it on the game with
-  `tools/cc_entry_census.py` and `tools/cc_exit_census.py` ([docs/building.md](docs/building.md)).
-- **Guest thread stacks are 8 MB** (`switch_guest_stack_mb`); a game with deep recursion sets 16.
-- **Translator and pass changes** take effect when the game's shader package is made again; before a console
-  measurement, build its DKSH cache (`tools/deko3d_variant_cache.py`) so a first run does not compile while it draws.
+Configuration is read from `sdmc:/switch/itc-nx/renut.toml` (defaults compiled in via `app/itc_switch_defaults.toml`; `renut_play.toml` disables render-thread diagnostics).
 
-## State
+## Building from Source
 
-> [!WARNING]
-> **The base itself (Beautiful Katamari) has not run on a real console.** Ridge Racer 6 has, on the base
-> (2026-11-08: [docs/ultimate-fixes.md](docs/ultimate-fixes.md), "Ridge Racer 6 on the console"), and most later
-> ports carry their source port's console measurements.
+Requires Windows with MSYS2 UCRT64 Clang, Python 3.13, CMake + Ninja, [devkitPro](https://devkitpro.org) (`devkitA64`, `libnx`, `deko3d`, NVK SDK), and your own extracted *Import Tuner Challenge* game files linked or pointed at `app/assets`.
 
-- Every port builds for the Switch (the everyday NRO, a guard NRO and an LTO + PGO NRO) and for the PC.
-- Each was tested here with Beautiful Katamari: the PC verify (the CPU verify and the guard on every machine copy:
-  0 differences), Ryujinx runs, the shader difftests for the shader passes, as its row in ultimate-fixes.md says. Menus,
-  the hub and a new game through to the practice room run with no errors logged, and the Switch build's picture matches
-  the PC's.
-- Katamari does not record command buffers, use memexport, draw 7e3 targets or bind textures by fetch constant alone, so
-  the fixes for those are only build-tested here; their source ports tested them.
-- The PGO profile in `pgo/` is katamari-nx 1.0.0's (the hooked form, no SDK counts); `pgo-inplace/` (the in-place copies'
-  profile) is empty: a port trains its own.
+1. **Host tools (`rexglue.exe`, `glslangValidator.exe`):** `tools\build_host_mingw.bat`
+2. **Code generation & PC build (generates `app/generated/`, `XenosRecomp.exe`, PC `renut.exe`):** Run `tools\codegen.ps1` / `tools\build_pc_mingw.bat` (see [docs/building.md](docs/building.md))
+3. **Shader translation & release shader package (`deko3d_glsl.bin`):** `tools\switch_shaders.ps1` and `python tools\renut_release_shaders.py --keep out\itc_runtime_shaders.json`
+4. **Switch NRO build:**
+   - Guard build (verifies hot native/bulk copies): `tools\build_switch_guard.bat`
+   - PGO+LTO release build (`pgo-inplace/`): configure `tools\build_switch.bat` with `-DBANJO_PGO=use -DBANJO_SWITCH_LTO=ON -DSSASR_NO_AB=ON -DSSASR_NO_THREADSAFE_STATICS_MORE=ON -DBANJO_SWITCH_RENUT_DEBUG_INFO=OFF -DBANJO_SWITCH_DIAG_CENSUS=OFF -DBANJO_RENUT_RELEASE_SHADERS=ON`
+5. **Package SD layout:** `powershell -NoProfile -ExecutionPolicy Bypass -File tools\package_switch.ps1 -Name final -Build app\out\switch-pgo-use -Guard app\out\switch-guard`
 
-## Starting a port from it
-
-[docs/porting-a-360-game-prompt.md](docs/porting-a-360-game-prompt.md) is the whole order of work, as a prompt for a
-coding-agent session. In short:
-
-1. Swap the game layer: `app/renut_manifest.toml` (the code generation config), the game's keys and fixes
-   (`app/src/katamari_*`, `app/src/cpu/hot`), its tomls (`app/katamari_switch*.toml`, `tools/make_katamari_tomls.py`,
-   `dist/switch/katamari-nx`) and its icon.
-2. Bind the D3D hooks to your game's own functions. They are bound to Katamari's addresses (XDK 2.0.5632); a game on
-   another XDK needs its own device layout ([docs/xdk-notes.md](docs/xdk-notes.md) has what ports at XDK 2.0.11164 met).
-   Some hook bodies wait for a game's own function ([docs/ultimate-fixes.md](docs/ultimate-fixes.md), "Needs the game's
-   own function address").
-3. Build as [docs/building.md](docs/building.md) describes: the PC build first (it runs the code generator and the
-   post-codegen steps, and builds the shader translator), then the shaders, then the NRO; then the tests.
-4. Settle the defaults above, then make its web installer from
-   [renut_nx_ultimate_installer](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_installer).
-
-## Build
-
-Windows, LLVM clang and the VS Build Tools for the PC build; devkitA64, libnx and deko3d from
-[devkitPro](https://devkitpro.org) for the Switch; Python; and your own copy of the game. The whole process is in
-[docs/building.md](docs/building.md).
+## Repository Layout & Documentation
 
 <div align="center">
 
-| Folder | Contents |
+| Folder / Doc | Contents |
 | --- | --- |
-| `app/` | The game layer and the renderer (`app/src/renut_engine/gpu`), the shader translator (`app/thirdparty/reblue-XenosRecomp`), plume, the CMake project ([app/README.md](app/README.md)) |
-| `sdk/` | ReXGlue SDK with the Horizon layer and the code generator changes |
-| `tools/` | Code generation steps, build and test scripts, shader tools, the difftests (`tools/difftest`) |
-| `pgo/` | katamari-nx's PGO profile (counts of which code ran, no game code or data) |
-| `dist/` | The settings of the test builds |
-| `docs/` | The documentation (below; [docs/README.md](docs/README.md) is its index) |
-| `shaders/` | masseffect-nx's old shader tools, not used by Renut's build ([shaders/README.md](shaders/README.md)) |
+| `app/` | Game layer (`app/src/itc_*`, hooks, `renut_manifest.toml`), `reNut` renderer (`app/src/renut_engine/gpu`), `XenosRecomp`, `uam`, `plume` |
+| `sdk/` | ReXGlue SDK with Switch/Horizon backend, codegen passes, LZ4/ZXC VFS readers |
+| `tools/` | Build scripts, shader/DKSH cache pipeline, `itc_shader_files.py`, static censuses, Ryujinx/PC test runners, RenderDoc capture scripts |
+| `dist/switch/itc-nx/` | Shipped Switch `renut.toml`, `renut_play.toml`, `renut_ab.toml`, `README.txt` |
+| `pgo-inplace/` | Merged Switch PGO+LTO profile counts (`.gcda`) for `switch-pgo-use` |
+| [docs/itc-ultimate-notes.md](docs/itc-ultimate-notes.md) | Port decisions, GPU/CPU optimizations, shader caches, media review, and benchmark results |
+| [docs/itc-near-exact.md](docs/itc-near-exact.md) | Complete Step 6 census table, Step 7 hot copies, and static/PC/Switch guard verification |
+| [docs/building.md](docs/building.md) | Base build, codegen, PGO, and Switch packaging instructions |
+| [docs/ultimate-fixes.md](docs/ultimate-fixes.md) & [docs/off-by-default.md](docs/off-by-default.md) | Base universal fixes, switches, and measured defaults |
 
 </div>
-
-## Documentation
-
-| Page | What it is |
-| --- | --- |
-| [docs/README.md](docs/README.md) | The index: where to start for each task, and what each page is |
-| [docs/building.md](docs/building.md) | Building, code generation, the shaders, the Switch builds, PGO, the installer, tests |
-| [docs/porting-a-360-game-prompt.md](docs/porting-a-360-game-prompt.md) | Starting a new port from the base: the order of work and the rules |
-| [docs/ultimate-fixes.md](docs/ultimate-fixes.md) | Every fix the base took, with its source, evidence, tests and switch |
-| [docs/changelog.md](docs/changelog.md) | One line per port |
-| [docs/off-by-default.md](docs/off-by-default.md) | The switches that are off by default, and why |
-| [docs/optimising-functions.md](docs/optimising-functions.md) | The hot-function method: machine copies and hand-written natives (Katamari's numbers) |
-| [docs/hand-and-machine-optimising-guide.md](docs/hand-and-machine-optimising-guide.md) | sasrt-nx's guide to the same, with its later tools |
-| [docs/sasrt-batch-cc2.md](docs/sasrt-batch-cc2.md) | The machine copies' register liveness and stack forwarding, and the calling-convention traps |
-| [docs/xdk-notes.md](docs/xdk-notes.md) | What ports at later XDKs met |
-| [docs/katamari-notes.md](docs/katamari-notes.md), [docs/codegen-crash-fixes.md](docs/codegen-crash-fixes.md) | katamari-nx's notes and crash fixes: the worked example |
-| [renut-nx's docs](https://github.com/ChanseyIsTheBest/renut-nx/tree/master/docs) | The method docs the base was built on: the renderer guide, the enhancements reference, deko3d, PGO and LTO |
 
 ## Credits
 
-- **ChanseyIsTheBest** — the ports and this base.
-- **[Tom Clay](https://github.com/rexglue/rexglue-sdk)** — the ReXGlue SDK, built on the work of the
-  **[Xenia](https://xenia.jp)** team.
-- **reNut and [masterspike52](https://github.com/masterspike52/reNut)** — reNut's Direct3D-level renderer (reused with its
-  author's permission); reNut's own contributors are credited in [app/README.md](app/README.md).
-- **[StevensND](https://github.com/StevensND/nfsmw-nx)** — nfsmw-nx: the Switch layer of the SDK and much of the method.
-- **[nebadasSwifty](https://github.com/nebadasSwifty/masseffect-nx)** — masseffect-nx.
-- **[hedge-dev](https://github.com/hedge-dev/XenosRecomp)** — XenosRecomp, the Xenos shader translator.
-- **[plume](https://github.com/renderbag/plume)** (from UnleashedRecomp), **[deko3d](https://github.com/devkitPro/deko3d)**
-  and **[uam](https://github.com/devkitPro/uam)** by fincs, with SwitchWakerHD's uam patches.
-- **[devkitPro](https://devkitpro.org) and [switchbrew](https://github.com/switchbrew/libnx)** — devkitA64 and libnx.
-- **[KhronosGroup](https://github.com/KhronosGroup/SPIRV-Cross)** — SPIRV-Cross.
-- The ports whose fixes are here: [renut-nx](https://github.com/ChanseyIsTheBest/renut-nx),
-  [katamari-nx](https://github.com/ChanseyIsTheBest/katamari-nx), [kameo-nx](https://github.com/ChanseyIsTheBest/kameo-nx),
-  [bangaio-nx](https://github.com/ChanseyIsTheBest/bangaio-nx), [pacman-nx](https://github.com/ChanseyIsTheBest/pacman-nx),
-  [keflings-nx](https://github.com/ChanseyIsTheBest/keflings-nx), [sa2-nx](https://github.com/ChanseyIsTheBest/sa2-nx),
-  [futari-nx](https://github.com/ChanseyIsTheBest/futari-nx),
-  [feedingfrenzy-nx](https://github.com/ChanseyIsTheBest/feedingfrenzy-nx), the Halo 3, Viva Piñata, Ridge Racer 6, Sonic &
-  All-Stars Racing Transformed, Blur and Feeding Frenzy 2 ports, [dishonored-nx](https://github.com/cznn999/dishonored-nx)
-  (cznn999), mk9-nx (Thorhax), ds3-nx (VasilkovND) and LostOdysseyRecomp.
-- The other libraries listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **[ChanseyIsTheBest](https://github.com/ChanseyIsTheBest)** — [renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base) and the ports/fixes it carries (`renut-nx`, `katamari-nx`, `kameo-nx`, `rr6-nx`, `sasrt-nx`, `sa2-nx`, `blur-nx`, `vivapinata-nx`, `bangaio-nx`, `pacman-nx`, `keflings-nx`, `futari-nx`, `feedingfrenzy-nx`, `bejeweled3-nx`, etc.).
+- **[Tom Clay](https://github.com/rexglue/rexglue-sdk)** & the **[Xenia](https://xenia.jp)** team — ReXGlue SDK.
+- **reNut and [masterspike52](https://github.com/masterspike52/reNut)** — Direct3D-level renderer (reused with its author's permission; contributors credited in [app/README.md](app/README.md)).
+- **[StevensND](https://github.com/StevensND/nfsmw-nx)** — `nfsmw-nx` Horizon SDK layer and profiling/PGO workflow.
+- **[nebadasSwifty](https://github.com/nebadasSwifty/masseffect-nx)** — `masseffect-nx`.
+- **[hedge-dev](https://github.com/hedge-dev/XenosRecomp)** — `XenosRecomp` shader translator.
+- **[renderbag](https://github.com/renderbag/plume)** (`plume`), **fincs** (`deko3d`, `uam` + SwitchWakerHD patches), **[devkitPro](https://devkitpro.org)**, **[switchbrew](https://github.com/switchbrew/libnx)**, **[KhronosGroup](https://github.com/KhronosGroup/SPIRV-Cross)** (`SPIRV-Cross`), and contributors ([dishonored-nx](https://github.com/cznn999/dishonored-nx), `mk9-nx`, `ds3-nx`, `LostOdysseyRecomp`).
+- Third-party libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Legal
 
-No affiliation with Microsoft, Nintendo or any game's publisher. This repository contains no game files and no code
-generated from a game. Users must provide their own legally obtained copy, and everything made from it (`app/generated/`,
-the shaders) is made on their own computer. Running homebrew requires custom firmware, which violates Nintendo's ToS and can
-get a console banned — your call.
+No affiliation with Genki, Ubisoft, Microsoft, or Nintendo. This repository contains no game files and no game-derived assets. Users must provide their own legally obtained copy of *Import Tuner Challenge*.
 
-Source code is provided under the GPL-3.0 License (see [LICENSE](LICENSE)), like the ports it builds on. The SDK keeps its
-BSD-3-Clause license (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+Source code is licensed under GPL-3.0 ([LICENSE](LICENSE)); SDK components remain under BSD-3-Clause and `XenosRecomp` under MIT (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
