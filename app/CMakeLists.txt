@@ -1122,8 +1122,8 @@ if(REXGLUE_PLATFORM_SWITCH)
     # index, the DLC read in place and the collection screen's tile fix.
     rexglue_switch_add_nro(renut
         NAME "${RENUT_GAME_NAME}"  # port 193: set once, above
-        AUTHOR "ChanseyIsTheBest"
-        VERSION "1.0.2"
+        AUTHOR "EN07Z"
+        VERSION "0.5.0"
         ${RENUT_ICON_ARG})
 endif()
 
