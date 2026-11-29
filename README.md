@@ -13,7 +13,7 @@ or DLC).
 
 ## Playing it on the Switch
 
-1. Open the web installer: **https://en07z.github.io/shutokou-nx-installer/**
+1. Open the web installer: **https://en07z.github.io/itc-nx-installer/**
 2. Choose your game (the `.iso` disc image or an extracted folder), and press **Create itc-nx.zip**. It runs in your
    browser; your game files stay on your computer.
 3. Extract `itc-nx.zip` to the root of your SD card.
