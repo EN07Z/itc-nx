@@ -7,7 +7,7 @@
 param([int]$Seconds = 240, [string]$Name = "emu", [string]$Toml = "", [double]$MinCommitGB = 12, [string]$Build = "switch")
 $root = Split-Path -Parent $PSScriptRoot
 $ryu = "<RECOMPS>\publish\Ryujinx.exe"
-$data = "D:\itc\itc-nx-ultimate\ryu-new"
+$data = Join-Path $root "ryu-new"
 # Ryujinx starts an NRO without argv: the app then takes REX_SWITCH_FALLBACK_EXE (app/CMakeLists.txt) as its own path.
 $sd = Join-Path $data "sdcard\switch\itc-nx"
 $nro = Join-Path $sd "itc-nx.nro"

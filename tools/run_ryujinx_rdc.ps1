@@ -10,7 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 # renut-ultimate (2026-11-13): the RenderDoc folder from RENDERDOC_DIR, else banjo-nx's copy.
 $rdcDir = if ($env:RENDERDOC_DIR) { $env:RENDERDOC_DIR } else { "<RECOMPS>\renderdoc" }
 $ryu = "<RECOMPS>\publish\Ryujinx.exe"
-$data = "D:\itc\itc-nx-ultimate\ryu-new"
+$data = Join-Path $root "ryu-new"
 $sd = Join-Path $data "sdcard\switch\itc-nx"
 $nro = Join-Path $sd "itc-nx.nro"
 $out = Join-Path $root "out\emu_runs\$Name"
