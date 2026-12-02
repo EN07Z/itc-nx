@@ -49,6 +49,19 @@ constexpr u32 PhysicalHostOffset([[maybe_unused]] u32 guest_addr) noexcept {
 
 }  // namespace rex::memory::detail
 
+#if REX_PLATFORM_SWITCH
+extern "C" {
+extern bool g_rex_emu_noalias;
+extern uint8_t g_rex_emu_phys_view[0x20000];
+inline constexpr uint64_t g_rex_emu_phys_delta_lut[4] = {
+    0x100000000ull,  // unmapped / raw physical fallback
+    0x0A0000000ull,  // vA0000000 (64 KB physical)
+    0x0C0000000ull,  // vC0000000 (16 MB physical)
+    0x0DFFFF000ull,  // vE0000000 (4 KB physical, view offset +0x1000)
+};
+}
+#endif
+
 namespace rex::memory {
 
 /// Lightweight guest-to-host pointer translation using the memory base.
@@ -461,6 +474,12 @@ class Memory {
   // Note that the contents at the specified host address are big-endian.
   template <typename T = uint8_t*>
   inline T TranslatePhysical(uint32_t guest_address) const {
+#if REX_PLATFORM_SWITCH
+    if (__builtin_expect(g_rex_emu_noalias, 0)) {
+      const uint32_t p = guest_address & 0x1FFFFFFFu;
+      return reinterpret_cast<T>(virtual_membase_ + g_rex_emu_phys_delta_lut[g_rex_emu_phys_view[p >> 12]] + p);
+    }
+#endif
     return reinterpret_cast<T>(physical_membase_ + (guest_address & 0x1FFFFFFF));
   }
 

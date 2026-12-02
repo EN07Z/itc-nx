@@ -116,6 +116,14 @@ bool RexGmAddView(uint8_t* base, size_t offset, size_t length);
  */
 bool RexGmCommit(size_t offset, size_t length, RexGmAccess access);
 
+/*
+ * Emulator fallback for unpatched Ryujinx when svcMapProcessCodeMemory rejects
+ * CUR_PROCESS_HANDLE (0xE401) and no hbloader handle is present. Inert on hardware.
+ */
+bool RexGmCodeMemFallback(void);
+bool RexGmCommitWindowFallback(uint8_t* address, size_t length);
+void RexGmZeroWindowFallback(uint8_t* address, size_t length);
+
 /* The reverse. Frees the backing. */
 bool RexGmDecommit(size_t offset, size_t length);
 

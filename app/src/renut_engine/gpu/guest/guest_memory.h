@@ -7,6 +7,7 @@
 #include <atomic>
 
 #include <rex/system/kernel_state.h>
+#include <rex/system/xmemory.h>
 #include <rex/types.h>
 
 namespace renut::gpu {
@@ -57,6 +58,12 @@ template <typename T>
 // addresses): the low 29 bits index physical memory.
 template <typename T>
 [[gnu::always_inline]] inline T *GuestPhysicalPtr(u32 physical_address) {
+#if REX_PLATFORM_SWITCH
+  if (__builtin_expect(g_rex_emu_noalias, 0)) {
+    const u32 p = physical_address & 0x1FFFFFFFu;
+    return reinterpret_cast<T *>(detail::GuestVirtualBase() + g_rex_emu_phys_delta_lut[g_rex_emu_phys_view[p >> 12]] + p);
+  }
+#endif
   return reinterpret_cast<T *>(detail::GuestPhysicalBase() + (physical_address & 0x1FFFFFFF));  // TranslatePhysical
 }
 
