@@ -6,6 +6,8 @@ param([string]$Rexglue = "", [string]$Log = "")
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Rexglue) { $Rexglue = Join-Path $root "sdk\out\win-amd64\rexglue.exe" }
 if (-not $Log) { $Log = Join-Path $root "out\codegen.log" }
+$msys = Join-Path $env:USERPROFILE "msys64\ucrt64\bin"
+if (Test-Path $msys) { $env:PATH = "$msys;$env:PATH" }
 $env:REXGLUE_DUMP_IMAGE = Join-Path $root "out\renut_image.bin"
 Push-Location (Join-Path $root "app")
 try {

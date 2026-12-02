@@ -12,6 +12,8 @@
 param([int]$Seconds = 90, [string]$Name = "run", [int]$Every = 15, [string]$Extra = "", [switch]$Visible,
       [string]$Game = "$env:USERPROFILE/Documents/recomps/itc/game/extracted", [int]$License = -1, [string]$UserData = "")
 $root = Split-Path -Parent $PSScriptRoot
+$msys = Join-Path $env:USERPROFILE "msys64\ucrt64\bin"
+if (Test-Path $msys) { $env:PATH = "$msys;$env:PATH" }
 $dir = Join-Path $root "app\out\pc"
 $exe = Join-Path $dir "renut.exe"
 $logs = Join-Path $root "out\pc_runs\$Name"
