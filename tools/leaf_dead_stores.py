@@ -325,7 +325,8 @@ def parse_function(lines):
                 if c:
                     node.call = (int(c.group(2), 16), bool(c.group(1)))
                     rest = line[c.end():].lstrip(';') + ' ' + ' '.join(chunk[k + 1:k + 2])
-                    if re.match(r'^\s*return;', rest) or (line.startswith('if') and 'return;' in line):
+                    if 'REX_MUSTTAIL return ' in line or re.match(r'^\s*return;', rest) or (
+                            line.startswith('if') and 'return;' in line):
                         node.tail = True
                         node.exit = True
                         if not line.startswith('if'):
@@ -336,14 +337,14 @@ def parse_function(lines):
                 if line.startswith('if') or line.startswith('--'):
                     if g:
                         targets.append(g.group(1))
-                    elif 'return;' in line:
+                    elif 'return;' in line or 'REX_MUSTTAIL return ' in line:
                         node.exit = True
                     continue
                 if g:
                     targets.append(g.group(1))
                     falls = False
                     break
-                if re.match(r'^(\{.*)?return;( \})?$', line):
+                if re.match(r'^(\{.*)?return;( \})?$', line) or 'REX_MUSTTAIL return ' in line:
                     node.exit = True
                     falls = False
                     break
