@@ -7730,9 +7730,10 @@ constexpr u32 kExportAnswerFetch = 0, kExportAnswerCopy = 32, kExportAnswerIndex
 // not used without banjo_renut_exact_streams (the verifier needs each key).
 // ---------------------------------------------------------------------------
 constexpr u32 kMeshStreams = 3;     // meshes of more streams take the old path
-// 2 MB. banjo-nx (2026-10-27): 8,192 (4,096 before): the console's city made about 340,000 objects per 10 s for about
-// 300,000 answers (each submesh is its own key: its base, count and first index).
-constexpr u32 kMeshEntries = 8192;
+// 2 MB -> 4 MB (8,192 2-way sets). itc-nx: keyed by shader/layout/stream+IB buffer descriptors, not (base, count,
+// start_index), so all submeshes of a shared car/city VB+IB hit one entry with bounds checks on min_vertices/index_total.
+constexpr u32 kMeshEntries = 16384;
+constexpr u32 kMeshAllZeroStrideFlag = 0x200u;
 // banjo-nx (2026-10-27, ARM pass): a hit within an interval reads lines 0-2 only (it read all four before: the streams,
 // the index copy and is32 sat on line 3 with the guest ranges, which only a new interval's proof reads).
 struct alignas(64) MeshObject {
@@ -7742,7 +7743,8 @@ struct alignas(64) MeshObject {
   const ShaderRecord *vs = nullptr;
   const u32 *strides = nullptr;
   uint64_t layout_hash = 0, vs_hash = 0;
-  u32 base = 0, count = 0, start_index = 0, flags = 0;  // flags: indexed (bit 8), the stream count (bits 0-7)
+  // flags: stream count (0-7), indexed (8), all-zero-stride (9), zero_stride_mask (16-31).
+  u32 min_vertices = 0, index_total = 0, reserved = 0, flags = 0;
   // Line 1: the key's words (zero past the streams, and the index words for a draw without indices).
   u32 words[kMeshStreams][4] = {};  // fetch words 0 and 1, the source, the stride byte
   u32 ib[4] = {};                   // the index buffer header's Common, Address, Size (and a zero)
@@ -7760,14 +7762,16 @@ struct alignas(64) MeshObject {
 };
 static_assert(sizeof(MeshObject) == 256 && offsetof(MeshObject, words) == 64 && offsetof(MeshObject, gen) == 128 &&
               offsetof(MeshObject, guest) == 192);
-// banjo-nx (2026-10-28, the heap): made at the first probe (2 MB that the geometry objects, on by default, never use).
+// banjo-nx (2026-10-28, the heap): made at the first probe (that the geometry objects, on by default, never use).
 MeshObject *g_mesh_objects = nullptr;
+uint8_t g_mesh_victim[kMeshEntries / 2] = {};
 uint64_t g_mesh_hits = 0, g_mesh_reproved = 0, g_mesh_kept = 0, g_mesh_stale = 0, g_mesh_misses = 0;
 
 // The probe's inputs, read once: the key's words, its hash and the entry they name.
 struct MeshProbe {
   MeshObject *entry = nullptr;
   uint64_t hash = 0;
+  u32 set_index = 0;
   u32 count = 0;                // the used streams
   u8 streams[kMeshStreams] = {};
   u32 words[kMeshStreams][4] = {};
@@ -7802,13 +7806,12 @@ inline u32 ActiveStreamsMask(const HostVertexLayout &layout, const ShaderRecord 
 // The key's words from the device (and the index buffer's header), the hash and the entry. False: no object for this
 // draw (more streams than an object holds).
 bool MeshProbeMake(const GuestDevice &device, const DrawCall &call, const ShaderRecord &vs, const u32 *shader_strides,
-                   const HostVertexLayout &layout, uint64_t layout_hash, u32 base, bool have_ib, const u32 ib_words[3],
+                   const HostVertexLayout &layout, uint64_t layout_hash, bool have_ib, const u32 ib_words[3],
                    u32 active_mask, MeshProbe &p) {
   uint64_t h = MeshMix(layout_hash, vs.hash);
   h = MeshMix(h, uint64_t(reinterpret_cast<uintptr_t>(&layout)) ^ uint64_t(reinterpret_cast<uintptr_t>(shader_strides)) << 1);
   h = MeshMix(h, uint64_t(reinterpret_cast<uintptr_t>(&vs)));
-  h = MeshMix(h, uint64_t(base) << 32 | call.count);
-  h = MeshMix(h, uint64_t(call.start_index) << 1 | u32(call.indexed));
+  h = MeshMix(h, u32(call.indexed));
   for (u32 left = active_mask; left; left &= left - 1) {  // deadpool-nx: layout.used_mask with the key off
     const u32 stream = u32(std::countr_zero(left));
     if (!layout.streams[stream].used)
@@ -7825,13 +7828,6 @@ bool MeshProbeMake(const GuestDevice &device, const DrawCall &call, const Shader
     h = MeshMix(h, uint64_t(w[2]) << 32 | w[3]);
     p.streams[p.count++] = u8(stream);
   }
-  // The entry's lines, while the index buffer's header comes in.
-  if (!g_mesh_objects) [[unlikely]]
-    g_mesh_objects = new MeshObject[kMeshEntries]();
-  p.entry = &g_mesh_objects[(h * 0x9E3779B97F4A7C15ull) >> 51];
-  static_assert(kMeshEntries == 1u << 13);
-  for (u32 line = 0; line < sizeof(MeshObject); line += 64)
-    __builtin_prefetch(reinterpret_cast<const char *>(p.entry) + line);
   if (call.indexed) {
     if (!have_ib)
       return false;
@@ -7841,6 +7837,16 @@ bool MeshProbeMake(const GuestDevice &device, const DrawCall &call, const Shader
     h = MeshMix(h, uint64_t(p.ib[0]) << 32 | p.ib[1]);
     h = MeshMix(h, p.ib[2]);
   }
+  if (!g_mesh_objects) [[unlikely]]
+    g_mesh_objects = new MeshObject[kMeshEntries]();
+  const u32 set = u32(((h * 0x9E3779B97F4A7C15ull) >> 50) & ~1u);
+  static_assert(kMeshEntries == 1u << 14);
+  p.entry = &g_mesh_objects[set];
+  p.set_index = set >> 1;
+  __builtin_prefetch(p.entry);
+  __builtin_prefetch(p.entry + 1);
+  __builtin_prefetch(reinterpret_cast<const char *>(p.entry) + 64);
+  __builtin_prefetch(reinterpret_cast<const char *>(p.entry) + 128);
   p.hash = h | 1;  // never 0 (empty)
   return true;
 }
@@ -7887,16 +7893,34 @@ bool MeshExportFree(const DrawCall &call, const MeshProbe &p) {
 bool MeshObjectHit(const DrawCall &call, MeshProbe &p, const HostVertexLayout &layout, uint64_t layout_hash,
                    const ShaderRecord &vs, const u32 *shader_strides, u32 base, Geometry &g,
                    CachedStream *copies[kMaxVertexStreams]) {
-  MeshObject &e = *p.entry;
+  MeshObject *const pair = p.entry;
   // (Words past the streams and the index words of a draw without indices are zero in both: one 64-byte compare.)
-  static_assert(sizeof(e.words) + sizeof(e.ib) == 64 && sizeof(p.words) + sizeof(p.ib) == 64 &&
+  static_assert(sizeof(pair[0].words) + sizeof(pair[0].ib) == 64 && sizeof(p.words) + sizeof(p.ib) == 64 &&
                 offsetof(MeshProbe, ib) == offsetof(MeshProbe, words) + sizeof(p.words) &&
-                offsetof(MeshObject, ib) == offsetof(MeshObject, words) + sizeof(e.words));
-  if (e.hash != p.hash || e.layout != &layout || e.vs != &vs || e.strides != shader_strides ||
-      e.layout_hash != layout_hash || e.vs_hash != vs.hash || e.base != base || e.count != call.count ||
-      e.start_index != call.start_index ||
-      (SparseStreamsOn() ? e.flags & 0x1FFu : e.flags) != (p.count | (call.indexed ? 0x100u : 0u)) ||
-      !SameBytes<64>(e.words, p.words)) {
+                offsetof(MeshObject, ib) == offsetof(MeshObject, words) + sizeof(pair[0].words));
+  const u32 want_flags = p.count | (call.indexed ? 0x100u : 0u);
+  const u32 flag_mask = SparseStreamsOn() ? 0x1FFu : (0x1FFu | 0xFFFF0000u);
+  const auto match_tag = [&](const MeshObject &e) {
+    return e.hash == p.hash && e.layout == &layout && e.vs == &vs && e.strides == shader_strides &&
+           e.layout_hash == layout_hash && e.vs_hash == vs.hash && (e.flags & flag_mask) == want_flags &&
+           SameBytes<64>(e.words, p.words);
+  };
+  MeshObject *hit = match_tag(pair[0]) ? &pair[0] : match_tag(pair[1]) ? &pair[1] : nullptr;
+  if (!hit) {
+    const u32 w = !pair[0].hash               ? 0u
+                  : !pair[1].hash             ? 1u
+                  : pair[0].gen != g_mesh_gen ? 0u
+                  : pair[1].gen != g_mesh_gen ? 1u
+                                              : (g_mesh_victim[p.set_index] ^= 1u);
+    p.entry = &pair[w];
+    ++g_mesh_misses;
+    return false;
+  }
+  MeshObject &e = *hit;
+  g_mesh_victim[p.set_index] = (hit == &pair[0]) ? 1u : 0u;
+  p.entry = hit;
+  if ((!(e.flags & kMeshAllZeroStrideFlag) && base >= e.min_vertices) ||
+      (call.indexed && (call.count > e.index_total || call.start_index > e.index_total - call.count))) {
     ++g_mesh_misses;
     return false;
   }
@@ -7950,7 +7974,7 @@ bool MeshObjectHit(const DrawCall &call, MeshProbe &p, const HostVertexLayout &l
 
 // The old path's answer, kept as the mesh's object.
 void MeshObjectKeep(const DrawCall &call, const MeshProbe &p, const HostVertexLayout &layout, uint64_t layout_hash,
-                    const ShaderRecord &vs, const u32 *shader_strides, u32 base, u32 zero_stride_mask,
+                    const ShaderRecord &vs, const u32 *shader_strides, u32 zero_stride_mask,
                     const StreamKey *keys, CachedStream *const copies[kMaxVertexStreams], CachedIndices *indices,
                     const IndexKey &index_key) {
   MeshObject &e = *p.entry;
@@ -7960,10 +7984,19 @@ void MeshObjectKeep(const DrawCall &call, const MeshProbe &p, const HostVertexLa
   e.strides = shader_strides;
   e.layout_hash = layout_hash;
   e.vs_hash = vs.hash;
-  e.base = base;
-  e.count = call.count;
-  e.start_index = call.start_index;
-  e.flags = p.count | (call.indexed ? 0x100u : 0u) | (zero_stride_mask << 16);  // deadpool-nx: 0 with the key off
+  u32 min_v = UINT32_MAX;
+  bool any_nonzero = false;
+  for (u32 i = 0; i < p.count; ++i) {
+    const u32 s = p.streams[i];
+    if (!((zero_stride_mask >> s) & 1u)) {
+      min_v = std::min(min_v, keys[i].count);
+      any_nonzero = true;
+    }
+  }
+  e.min_vertices = min_v;
+  e.index_total = call.indexed ? index_key.count : 0u;
+  e.flags = p.count | (call.indexed ? 0x100u : 0u) | (any_nonzero ? 0u : kMeshAllZeroStrideFlag) |
+            (zero_stride_mask << 16);  // deadpool-nx: 0 with the key off
   std::memcpy(e.words, p.words, sizeof(e.words));
   std::memcpy(e.ib, p.ib, sizeof(e.ib));
   e.gen = g_mesh_gen;
@@ -8261,7 +8294,7 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
   // the emulator's title screen has exports pending at nearly every draw). (Not with the geometry objects on.)
   MeshProbe probe;
   const bool mesh = !geo && MeshObjectsOn(geo_ab) &&
-                    MeshProbeMake(device, call, vs, shader_strides, layout, layout_hash, u32(base), have_ib, ib_words,
+                    MeshProbeMake(device, call, vs, shader_strides, layout, layout_hash, have_ib, ib_words,
                                   active_mask, probe);
   if (mesh && (!exports_pending || MeshExportFree(call, probe)) &&
       MeshObjectHit(call, probe, layout, layout_hash, vs, shader_strides, u32(base), g, copies))
@@ -8436,7 +8469,7 @@ bool WholeGeometryTry(const GuestDevice &device, const DrawCall &call, const Sha
   }
   // banjo-nx (2026-10-27, #8): kept as the mesh's object (the probe's streams are the keys', in the same order).
   if (mesh && probe.count == key_count)
-    MeshObjectKeep(call, probe, layout, layout_hash, vs, shader_strides, u32(base), zero_stride_mask, keys, copies, ci,
+    MeshObjectKeep(call, probe, layout, layout_hash, vs, shader_strides, zero_stride_mask, keys, copies, ci,
                    index_key);
   // blur-nx (2026-11-18, #4): this answer for the next draws of the kick (WholeRepeat).
   // deadpool-nx (deadpool_whole_sparse_streams): not an answer with a stream bound as zeros (that depends on the base
@@ -12817,6 +12850,10 @@ struct FastState {
   const u32 *shader_strides = nullptr;
   bool declaration_from_va = false;  // the device's declaration (not the shader's own), kept while kFieldDecl is not set
   Targets targets;
+  bool target_vas_valid = false;
+  bool target_depth_dropped_unused = false;
+  u32 target_vas[d3d::kMaxRenderTargets + 1] = {};
+  u32 target_desc[d3d::kMaxRenderTargets + 1][4] = {};
   uint64_t surface_epoch = 0;
   uint64_t sasrt_write_seq = 0;  // sasrt-nx (2026-10-29): g_surface_write_seq after the last draw (the EDRAM depth restore)
   ViewportState viewport;
@@ -13566,19 +13603,35 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   // The targets gathered again (stage 2) when their words changed, a target was built, retired or rebound since
   // (the surface epoch), or the draw before's depth target was left out (DropSmallerDepth, which reads the depth
   // control) and the depth control may have changed.
-  // Port 458 (2026-11-30; the cache-key audit, gaps 1 and 4): also when the destination packet changed (a surface
-  // header re-pointed and bound again at the same address: SetRenderTarget writes its ColorInfo and SurfaceInfo there
-  // and the target word stays; the surface epoch moves only once something looks the new header up: Angry Birds
-  // Trilogy's re-pointed heap header, Blur's stack headers, port 174's "wrong view"), and after a smaller depth target
-  // was kept when the depth control may have changed (as after a drop).
-  const bool targets_changed = (fields & kFieldTargets) || f.surface_epoch != SurfaceEpochLocked() ||
-                               ((fields & kFieldDest) && TargetHeadersMovedLocked(device_state, f.targets)) ||
-                               ((f.targets.depth_dropped || f.targets.depth_kept_smaller) &&
-                                (fields & kFieldViewPackets)) ||
-                               (DropUnusedDepthOn() && f.targets.depth && f.targets.color_count &&
-                                (fields & kFieldViewPackets) &&
-                                (u32(reinterpret_cast<const d3d::Device *>(device_state)->m_ControlPacket.DepthControl) &
-                                 3u) == 0u);  // deadpool-nx (deadpool_drop_unused_depth): see GatherTargets' drop below
+  // Port 458 + itc-nx: gather targets only when VAs/descriptors changed, surface epoch moved, header moved, or depth drop/keep state changed.
+  const u32 fast_depth_ctrl = u32(reinterpret_cast<const d3d::Device *>(device_state)->m_ControlPacket.DepthControl);
+  const bool fast_depth_disabled = (fast_depth_ctrl & 3u) == 0u;
+  bool targets_changed = f.surface_epoch != SurfaceEpochLocked() ||
+                         ((fields & kFieldDest) && TargetHeadersMovedLocked(device_state, f.targets));
+  u32 cur_target_vas[d3d::kMaxRenderTargets + 1];
+  bool have_cur_vas = false;
+  if (!targets_changed && (fields & kFieldTargets)) {
+    ReadResolveTargets(device_state, cur_target_vas);
+    have_cur_vas = true;
+    bool same_vas = f.target_vas_valid && SameBytes<16>(cur_target_vas, f.target_vas) &&
+                    cur_target_vas[d3d::kMaxRenderTargets] == f.target_vas[d3d::kMaxRenderTargets];
+    for (u32 i = 0; same_vas && i <= d3d::kMaxRenderTargets; ++i) {
+      if (!cur_target_vas[i])
+        continue;
+      u32 desc[4];
+      SurfaceDescWords(cur_target_vas[i], desc);
+      same_vas = SameBytes<sizeof(desc)>(desc, f.target_desc[i]);
+    }
+    targets_changed = !same_vas;
+  }
+  if (!targets_changed && (fields & (kFieldViewPackets | kFieldTargets))) {
+    if (f.target_depth_dropped_unused)
+      targets_changed = !fast_depth_disabled;
+    else if (f.targets.depth_dropped || f.targets.depth_kept_smaller)
+      targets_changed = (fields & kFieldViewPackets) != 0;
+    else if (DropUnusedDepthOn() && f.targets.depth && f.targets.color_count && fast_depth_disabled)
+      targets_changed = true;
+  }
   if (cfg.draw_log || cfg.census || banjo::renut_gpu::ResolveTraceOn() || g_dump_fetch)
     return FastMiss(kFastDiag);
   const bool verify = cfg.verify;
@@ -13772,8 +13825,12 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   // The targets: the draw before's, or gathered again as DrawStateLocked gathers them (with the smaller depth target
   // left out for a draw that does not use it).
   Targets gathered;
+  bool gathered_depth_dropped_unused = false;
+  const bool targets_rechecked = targets_changed;
   if (targets_changed && pk_targets) {
     gathered = pk->targets;  // banjo-nx (2026-10-28, host packets): the same state and surfaces, the same targets
+    gathered_depth_dropped_unused =
+        gathered.depth_dropped && DropUnusedDepthOn() && gathered.color_count && fast_depth_disabled;
   } else if (targets_changed) {
     if (!GatherTargets(device, gathered))
       return FastMiss(kFastFields);
@@ -13782,11 +13839,16 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     // deadpool-nx (deadpool_drop_unused_depth): a draw that neither tests nor writes depth or stencil binds its colour
     // targets alone. targets_changed gathers again when the depth control may have changed: after a drop (the base's
     // depth_dropped rule) and, above, when kept targets hold a depth target this draw does not use.
-    if (DropUnusedDepthOn() && gathered.depth && gathered.color_count &&
-        (u32(device.dev().m_ControlPacket.DepthControl) & 3u) == 0u) {
+    if (DropUnusedDepthOn() && gathered.depth && gathered.color_count && fast_depth_disabled) {
       gathered.depth = nullptr;
       gathered.depth_dropped = true;
+      gathered_depth_dropped_unused = true;
     }
+  }
+  if (targets_changed && f.surface_epoch == SurfaceEpochLocked() && SameTargets(gathered, f.targets) &&
+      gathered.depth_dropped == f.targets.depth_dropped &&
+      gathered.depth_kept_smaller == f.targets.depth_kept_smaller) {
+    targets_changed = false;
   }
   const Targets &targets = targets_changed ? gathered : f.targets;
   // ssasr-nx (2026-11-28, ssasr_handover_pingpong): a colour target holding a resolve left in its image goes the full way,
@@ -14773,9 +14835,23 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     cmd->drawInstanced(geometry.vertex_count, geometry.instance_count, base_draw ? geometry.whole_base : 0u, 0);
   }
   f.seq = chain.seq;
-  if (targets_changed) {
-    f.targets = targets;
-    f.surface_epoch = SurfaceEpochLocked();
+  if (targets_rechecked || !f.target_vas_valid) {
+    if (targets_changed) {
+      f.targets = targets;
+      f.surface_epoch = SurfaceEpochLocked();
+    }
+    if (have_cur_vas)
+      std::memcpy(f.target_vas, cur_target_vas, sizeof(cur_target_vas));
+    else
+      ReadResolveTargets(device_state, f.target_vas);
+    for (u32 i = 0; i <= d3d::kMaxRenderTargets; ++i) {
+      if (f.target_vas[i])
+        SurfaceDescWords(f.target_vas[i], f.target_desc[i]);
+    }
+    f.target_vas_valid = true;
+    f.target_depth_dropped_unused =
+        targets_rechecked ? gathered_depth_dropped_unused
+                          : (targets.depth_dropped && DropUnusedDepthOn() && targets.color_count && fast_depth_disabled);
   }
   f.vs = vs;
   f.ps = device_ps;
@@ -14881,6 +14957,8 @@ void StoreFastStateLocked(const DrawCall &call, ShaderRecord *vs, ShaderRecord *
     f.draw_texture_mask = texture_mask;  // the draw's own (after its depth-only answer)
   }
   f.targets = targets;
+  f.target_vas_valid = false;
+  f.target_depth_dropped_unused = false;
   f.surface_epoch = SurfaceEpochLocked();
   f.sasrt_write_seq = g_surface_write_seq;  // sasrt-nx (2026-10-29): the EDRAM depth restore (FastDrawLocked)
   f.viewport = viewport;
