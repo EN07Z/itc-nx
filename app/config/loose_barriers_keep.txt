@@ -1,0 +1,1 @@
+# itc-nx (Port 504): populated by Step 6g find_self_loops check.

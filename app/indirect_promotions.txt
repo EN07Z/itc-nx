@@ -1,1 +1,1 @@
-# katamari-nx: indirect call promotions (none until a PC census of this game)
+# itc-nx (Port 504): populated by Step 6a indirect_census.

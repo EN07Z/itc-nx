@@ -1,1 +1,22 @@
-# katamari-nx: empty until this game's console profile
+# Cross-file unhooked leaves (13..128 insns) called by hot functions
+sub_8259E6C8 sub_8259D730
+sub_82146BD0 sub_82146B80
+sub_82146BD0 sub_82594B20
+sub_82146BD0 sub_825A1148
+sub_820B6498 sub_820AFD30
+sub_820B6498 sub_820B6430
+sub_820CECA0 sub_82594B20
+sub_82299D60 sub_82298950
+sub_82299D60 sub_8229A5F4
+sub_820FE6F8 sub_820FDF98
+sub_82297D58 sub_82296E88
+sub_82126220 sub_82126AE0
+sub_82126220 sub_821270E8
+sub_82125B60 sub_82126920
+sub_82125B60 sub_8212A998
+sub_82148658 sub_82146B80
+sub_8259ED40 sub_8211A948
+sub_825A8ED0 sub_825A8CE0
+sub_825A8ED0 sub_825A9C00
+sub_825A8ED0 sub_825AB1C8
+sub_825A8ED0 sub_825AFF80

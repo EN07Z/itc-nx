@@ -2864,3 +2864,40 @@ template <class S>
 }  // namespace n_82265C08
 
 }  // namespace banjo::hand
+
+namespace itc::cpu {
+extern std::atomic<uint8_t> g_ring_alloc_state;
+uint8_t InitRingAllocState();
+}  // namespace itc::cpu
+
+namespace banjo::hand {
+namespace n_8258CAA0 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  uint8_t st = ::itc::cpu::g_ring_alloc_state.load(std::memory_order_relaxed);
+  if (st == 0) [[unlikely]] st = ::itc::cpu::InitRingAllocState();
+  if (st != 2) [[unlikely]] return false;
+  const uint32_t obj = ctx.r3.u32;
+  const uint32_t sp = ctx.r1.u32;
+  if (!detail::Straight(obj, 48u)) [[unlikely]] return false;
+  uint8_t* const p = ::banjo::hot::Raw(base, obj);
+  const uint32_t cap = katamari::LoadW(p + 8);
+  const uint32_t used = katamari::LoadW(p + 12);
+  const uint32_t count = ctx.r4.u32;
+  const uint32_t next_used = used + count;
+  if (next_used >= cap) [[unlikely]] return false;
+  if (!detail::Straight(sp - 8u, 4u) || !detail::Straight(sp - 96u, 4u)) [[unlikely]] return false;
+  const uint32_t ptr = katamari::LoadW(p + 44);
+  if (!s.Note(sp - 8u, 4u) || !s.Note(sp - 96u, 4u) || !s.Note(obj + 12u, 4u) || !s.Note(obj + 44u, 4u)) [[unlikely]] return true;
+  katamari::StoreW(::banjo::hot::Raw(base, sp - 8u), static_cast<uint32_t>(ctx.lr));
+  katamari::StoreW(::banjo::hot::Raw(base, sp - 96u), sp);
+  ::banjo::hot::Card(base, obj + 12u, 36u);
+  katamari::StoreW(p + 12, next_used);
+  katamari::StoreW(p + 44, uint32_t(ptr + (count << 4)));
+  ctx.r3.u64 = ptr;
+  return true;
+}
+
+}  // namespace n_8258CAA0
+}  // namespace banjo::hand
