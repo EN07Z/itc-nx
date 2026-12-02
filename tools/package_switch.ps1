@@ -30,17 +30,27 @@ $elf = Join-Path $b "renut"
 if (-not (Test-Path $nro)) { throw "no NRO at $nro" }
 $stamp = Get-Date -Format "yyyy-MM-dd_HHmm"
 $out = Join-Path (Split-Path -Parent $root) "builds\${stamp}_$Name"
-$sd = Join-Path $out "COPY_TO_SD_switch_katamari-nx"
+$sd = Join-Path $out "COPY_TO_SD_switch_itc-nx"
 New-Item -ItemType Directory -Force $sd, (Join-Path $sd "configs"), (Join-Path $sd "game_root") | Out-Null
-Copy-Item $nro (Join-Path $sd "katamari-nx.nro")
-$dist = Join-Path $root "dist\switch\katamari-nx"
+Copy-Item $nro (Join-Path $sd "itc-nx.nro")
+$dist = Join-Path $root "dist\switch\itc-nx"
 # The one toml the NRO reads (src/renut_app.h, OnConfigurePaths): under any other name it does nothing on the console.
-$builtin = Select-String -Path (Join-Path $b "CMakeCache.txt") -Pattern "^KATAMARI_BUILTIN_CONFIG:BOOL=ON" -Quiet
-Copy-Item (Join-Path $dist "renut.toml") (Join-Path $sd $(if ($builtin) { "katamari.toml" } else { "renut.toml" }))
+$builtin = Select-String -Path (Join-Path $b "CMakeCache.txt") -Pattern "^ITC_BUILTIN_CONFIG:BOOL=ON" -Quiet
+Copy-Item (Join-Path $dist "renut.toml") (Join-Path $sd "renut.toml")
 Copy-Item (Join-Path $dist "renut.toml"), (Join-Path $dist "renut_play.toml"), (Join-Path $dist "renut_ab.toml") (Join-Path $sd "configs")
-Copy-Item (Join-Path $dist "configs\*.toml") (Join-Path $sd "configs")
-$cache = Join-Path $root "out\deko3d_shaders\deko3d_shaders.bin"
-if (Test-Path $cache) { Copy-Item $cache $sd }
+if (Test-Path (Join-Path $dist "configs")) { Copy-Item (Join-Path $dist "configs\*.toml") (Join-Path $sd "configs") }
+$releaseShaders = (Test-Path (Join-Path $b "CMakeCache.txt")) -and (Select-String -Path (Join-Path $b "CMakeCache.txt") -Pattern "^BANJO_RENUT_RELEASE_SHADERS:BOOL=ON" -Quiet)
+if ($releaseShaders) {
+    $glsl = Join-Path $root "app\out\renut_switch_release\sd\deko3d_glsl.bin"
+    if (-not (Test-Path $glsl)) { throw "BANJO_RENUT_RELEASE_SHADERS=ON but missing $glsl (run tools/renut_release_shaders.py first)" }
+    Copy-Item $glsl $sd -Force
+}
+foreach ($cacheName in @("deko3d_shaders_f77247.bin", "deko3d_shaders_f77247.bin.idx", "deko3d_shaders.bin", "deko3d_shaders.bin.idx")) {
+    $cache = Join-Path $root "out\deko3d_shaders\$cacheName"
+    if (Test-Path $cache) { Copy-Item $cache $sd -Force }
+}
+$plist = Join-Path $root "out\pipeline_list_merged.bin"
+if (Test-Path $plist) { Copy-Item $plist (Join-Path $sd "pipeline_list.bin") -Force }
 if ($Guard) {
     $g = Join-Path $root $Guard
     if (-not (Test-Path (Join-Path $g "renut.nro"))) { throw "no guard NRO at $g" }
@@ -48,8 +58,8 @@ if ($Guard) {
     if ((Test-Path $gcache) -and -not (Select-String -Path $gcache -Pattern '^SASRT_HOT_GUARD_FORMS:BOOL=(ON|1|TRUE|YES|Y)$' -Quiet)) {
         throw "$g was not built with the guard forms (SASRT_HOT_GUARD_FORMS): not a guard NRO"
     }
-    Copy-Item (Join-Path $g "renut.nro") (Join-Path $sd "katamari-nx-guard.nro")
-    if (Test-Path (Join-Path $g "renut")) { Copy-Item (Join-Path $g "renut") (Join-Path $out "katamari-nx-guard.elf") }
+    Copy-Item (Join-Path $g "renut.nro") (Join-Path $sd "itc-nx-guard.nro")
+    if (Test-Path (Join-Path $g "renut")) { Copy-Item (Join-Path $g "renut") (Join-Path $out "itc-nx-guard.elf") }
 }
 if ($GameRoot) {
     $need = ((Get-ChildItem $GameRoot -Recurse -File | Measure-Object -Sum Length).Sum + 1GB) / 1GB
@@ -58,21 +68,13 @@ if ($GameRoot) {
     if ($LASTEXITCODE -ge 8) { throw "robocopy of the game files failed ($LASTEXITCODE)" }
 } else {
     Set-Content -Path (Join-Path $sd "game_root\PUT_YOUR_GAME_FILES_HERE.txt") -Encoding ascii -Value `
-        "Extract your own Beautiful Katamari disc here: default.xex, the .dat files, data/ and the rest (README.txt)."
-}
-New-Item -ItemType Directory -Force (Join-Path $sd "dlc") | Out-Null
-if ($Dlc) {
-    Copy-Item (Join-Path $Dlc "*") (Join-Path $sd "dlc") -Force
-} else {
-    Set-Content -Path (Join-Path $sd "dlc\PUT_THE_DLC_PACKAGES_HERE.txt") -Encoding ascii -Value `
-        "Optional: Beautiful Katamari's DLC packages (Xbox 360 LIVE files, content type 2) here; installed at the first start."
+        "Extract your own Import Tuner Challenge disc here: default.xex and DATA/ (README.txt)."
 }
 if ($FourCore) {
     $npdm = Join-Path $out "COPY_TO_SD_ROOT\atmosphere\contents\05D6EA1333487100\exefs"
     New-Item -ItemType Directory -Force $npdm | Out-Null
-    Copy-Item (Join-Path $root "tools\forwarder\katamari_main.npdm") (Join-Path $npdm "main.npdm")
 }
-if (Test-Path $elf) { Copy-Item $elf (Join-Path $out "katamari-nx.elf") }
+if (Test-Path $elf) { Copy-Item $elf (Join-Path $out "itc-nx.elf") }
 Copy-Item (Join-Path $root "dist\switch\README.txt") $out
 if ($Notes) { Copy-Item $Notes (Join-Path $out "PACKAGE_NOTES.txt") }
 Push-Location $root
@@ -80,7 +82,7 @@ try {
     $sha = (& git rev-parse --short=12 HEAD).Trim()
     & git archive --format=tar.gz -o (Join-Path $out "source_$sha.tgz") HEAD
 } finally { Pop-Location }
-$md5 = (Get-FileHash -Algorithm MD5 (Join-Path $sd "katamari-nx.nro")).Hash.ToLower()
+$md5 = (Get-FileHash -Algorithm MD5 (Join-Path $sd "itc-nx.nro")).Hash.ToLower()
 Write-Output "package: $out"
-Write-Output ("NRO {0:N1} MB, md5 {1}; commit {2}" -f ((Get-Item (Join-Path $sd "katamari-nx.nro")).Length / 1MB), $md5, $sha)
+Write-Output ("NRO {0:N1} MB, md5 {1}; commit {2}" -f ((Get-Item (Join-Path $sd "itc-nx.nro")).Length / 1MB), $md5, $sha)
 Get-ChildItem -Recurse $out | Where-Object { -not $_.PSIsContainer } | Select-Object FullName, Length | Format-Table -AutoSize
