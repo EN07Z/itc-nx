@@ -1177,9 +1177,11 @@ endif()
 
 # PC: line tables (CodeView) and a PDB, so the sampling profiler's addresses (nfsmw_perfil_pc) and crashes can be
 # named with llvm-symbolizer. Debug info only: the generated code is the same.
-if(WIN32)
+if(MSVC)
     target_compile_options(renut PRIVATE -gline-tables-only -gcodeview)
     target_link_options(renut PRIVATE "LINKER:/DEBUG:FULL")
+elseif(WIN32)
+    target_compile_options(renut PRIVATE -gline-tables-only)
 endif()
 
 if(REXGLUE_PLATFORM_SWITCH AND NOT BANJO_SWITCH_DIAG_CENSUS)  # banjo-nx (2026-11-20), see the option above

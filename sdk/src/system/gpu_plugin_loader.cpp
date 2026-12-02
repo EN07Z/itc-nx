@@ -54,11 +54,10 @@ std::vector<platform::DynamicLibrary>& LoadedPlugins() {
 
 }  // namespace
 
-#if REX_PLATFORM_SWITCH
+#if REX_PLATFORM_SWITCH || defined(__MINGW32__)
 }  // namespace rex::system
 
-// A NRO cannot load code at run time: rexgpu-xenos is linked into the
-// executable, and its plugin_main.cpp entry points are called directly.
+// Linked statically on Switch and MinGW: rex_gpu_create is called directly.
 extern "C" uint32_t rex_gpu_abi_version(void);
 extern "C" rex::system::IGraphicsSystem* rex_gpu_create(uint32_t abi_version,
                                                          const rex::system::GpuCreateInfo* info);

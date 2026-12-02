@@ -5,9 +5,11 @@
 #   bash tools/deko3d_build_tools.sh [SPIRV-Cross source]
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SPIRV_CROSS_SRC="${1:-/c/devkitPro/UnleashedRecomp-NX/thirdparty/MoltenVK/SPIRV-Cross}"
+SPIRV_CROSS_SRC="${1:-$ROOT/out/spirv-cross-src}"
 OUT="$ROOT/out/deko3d_tools"
-export PATH="/c/devkitPro/msys2/clang64/bin:/c/devkitPro/msys2/usr/bin:$PATH"
+MSYS_HOME="${USERPROFILE:-$HOME}/msys64"
+command -v cygpath >/dev/null 2>&1 && MSYS_HOME="$(cygpath -u "$MSYS_HOME")"
+export PATH="$MSYS_HOME/ucrt64/bin:$MSYS_HOME/usr/bin:/ucrt64/bin:/usr/bin:$PATH"
 
 mkdir -p "$OUT/spirv-cross-build" "$OUT/uam-build"
 cmake -S "$SPIRV_CROSS_SRC" -B "$OUT/spirv-cross-build" -G Ninja -DCMAKE_BUILD_TYPE=Release \

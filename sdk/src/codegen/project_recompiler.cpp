@@ -500,6 +500,9 @@ Result<void> ProjectRecompiler::Run(const ProjectRecompilerOptions& opts) {
 
   if (manifest_.modules.empty()) {
     REXCODEGEN_TRACE("Project recompiler complete");
+#if !defined(_MSC_VER)
+    runtime.release();
+#endif
     return Ok();
   }
 
@@ -588,6 +591,9 @@ Result<void> ProjectRecompiler::Run(const ProjectRecompilerOptions& opts) {
     opts.reporter->projectPhaseFinished();
 
   REXCODEGEN_TRACE("Project recompiler complete");
+#if !defined(_MSC_VER)
+  runtime.release();
+#endif
   return Ok();
 }
 

@@ -31,11 +31,11 @@ INTERESTING = ('ldaxr', 'stlxr', 'ldxr', 'stxr', 'dmb', 'tbl', 'fcvtzs', 'fcvtzu
 
 
 def switch_flags():
-    lines = open(os.path.join(ROOT, 'out', 'nx', 'build.ninja'), encoding='utf-8').read().split('\n')
-    head = 'build CMakeFiles/sa2_recomp.dir/generated/default/sa2_recomp.0.cpp.obj:'
+    lines = open(os.path.join(ROOT, 'app', 'out', 'switch', 'build.ninja'), encoding='utf-8').read().split('\n')
+    head = 'build CMakeFiles/renut_recomp.dir/generated/renut_recomp.0.cpp.obj:'
     start = next((i for i, l in enumerate(lines) if l.startswith(head)), None)
     if start is None:
-        sys.exit('no build statement for sa2_recomp.0.cpp in out/nx/build.ninja (configure the Switch tree once)')
+        sys.exit('no build statement for renut_recomp.0.cpp in app/out/switch/build.ninja (configure the Switch tree once)')
     parts = {}
     for l in lines[start + 1:start + 8]:
         for key in ('DEFINES', 'FLAGS', 'INCLUDES'):
@@ -79,7 +79,7 @@ def compile_variant(flags, name, extra):
     obj = os.path.join(out, name + '.o')
     src = os.path.join(ROOT, 'sdk', 'tests', 'arm_forms_check.cpp')
     r = subprocess.run([DEVKITA64 + 'aarch64-none-elf-g++' + EXE] + flags + extra + ['-c', src, '-o', obj],
-                       cwd=os.path.join(ROOT, 'out', 'nx'), capture_output=True, text=True)
+                       cwd=os.path.join(ROOT, 'app', 'out', 'switch'), capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit('%s: the Switch compiler failed:\n%s' % (name, r.stderr[-3000:]))
     return functions(obj)
