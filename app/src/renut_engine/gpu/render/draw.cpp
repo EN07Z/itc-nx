@@ -20623,7 +20623,7 @@ plume::RenderFramebuffer *DepthSliceFramebufferLocked(HostTexture &t, uint32_t s
 // blur-nx (2026-11-10, port 76; its keys 212 and 219): 'convert', a destination ResolveTarget kept in another format;
 // 'color_scale', the resolve's exponent bias as 2^bias.
 bool DrawResolveCopy(HostSurface *surface, HostTexture *dest, const plume::RenderRect &rect, uint32_t host_x,
-                     uint32_t host_y, bool convert = false, float color_scale = 1.0f);
+                     uint32_t host_y, bool convert = false, float color_scale = 1.0f, bool clamp_edge = false);
 // blur-nx (2026-11-10, port 76; its key 212: blur_renut_resolve_keep_dest): colour formats a converting draw writes and
 // reads exactly (textures.cpp has the same list for ResolveTarget; R10G10B10A2_UNORM: port 75's 2_10_10_10).
 static bool ConvertibleResolveFormat(plume::RenderFormat f) {
@@ -21649,7 +21649,7 @@ bool DrawSampleGridResolveLocked(HostSurface *grid, HostTexture *dest, const plu
 // to draw into instead of dest->copy_framebuffer; null for dest's own.
 bool DrawCopyFromSlotLocked(uint32_t source_slot, HostTexture *dest, const plume::RenderRect &rect, uint32_t host_x,
                             uint32_t host_y, float color_scale, const HostSurface *split_surface = nullptr,
-                            plume::RenderFramebuffer *layer_framebuffer = nullptr) {
+                            plume::RenderFramebuffer *layer_framebuffer = nullptr, bool clamp_edge = false) {
   auto &s = State();
   if (source_slot == kInvalidDescriptor || !s.resolve_copy_ps || !dest->texture || !dest->render_target)
     return false;
@@ -21701,6 +21701,29 @@ bool DrawCopyFromSlotLocked(uint32_t source_slot, HostTexture *dest, const plume
   push.sampler_index = kPointClampSamplerSlot;
   cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
   cmd->drawInstanced(3, 1, 0, 0);
+  // When blur_renut_resolve_keep_dest writes a sub-image at (0,0) into a larger
+  // destination, duplicate a 1-texel right/bottom clamp border so linear sampling
+  // at u = copy_w / dest_w (e.g. Main Menu 1024x576 -> 1280x720) never pulls in
+  // unwritten or stale outer texels along the screen edges.
+  if (clamp_edge && host_x == 0 && host_y == 0 && !layer_framebuffer) {
+    const int32_t copy_w = rect.right - rect.left;
+    const int32_t copy_h = rect.bottom - rect.top;
+    const bool ext_x = copy_w > 0 && uint32_t(copy_w) < dest->alloc_width;
+    const bool ext_y = copy_h > 0 && uint32_t(copy_h) < dest->alloc_height;
+    auto draw_clamp_strip = [&](int32_t sx, int32_t sy, int32_t sw, int32_t sh, int32_t dx, int32_t dy) {
+      cmd->setScissors(plume::RenderRect(sx, sy, sx + sw, sy + sh));
+      push.translate[0] = float(rect.left + dx);
+      push.translate[1] = float(rect.top + dy);
+      cmd->setGraphicsPushConstants(0, &push, 0, sizeof(push));
+      cmd->drawInstanced(3, 1, 0, 0);
+    };
+    if (ext_x && copy_h > 0)
+      draw_clamp_strip(copy_w, 0, 1, copy_h, -1, 0);
+    if (ext_y && copy_w > 0)
+      draw_clamp_strip(0, copy_h, copy_w, 1, 0, -1);
+    if (ext_x && ext_y)
+      draw_clamp_strip(copy_w, copy_h, 1, 1, -1, -1);
+  }
   if (split) [[unlikely]]
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 2));
   banjo::renut_gpu::CountDrawnResolve();
@@ -21764,7 +21787,7 @@ bool SsasrResolveAsClearLocked(const HostSurface *surface, HostTexture *dest, co
 }
 
 bool DrawResolveCopy(HostSurface *surface, HostTexture *dest, const plume::RenderRect &rect, uint32_t host_x,
-                     uint32_t host_y, bool convert, float color_scale) {
+                     uint32_t host_y, bool convert, float color_scale, bool clamp_edge) {
   auto &s = State();
   // ssasr-nx (2026-11-26, ssasr_resolve_cleared_as_clear, A/B 302)
   if (!convert && SsasrResolveAsClearLocked(surface, dest, rect, host_x, host_y, color_scale))
@@ -21784,7 +21807,8 @@ bool DrawResolveCopy(HostSurface *surface, HostTexture *dest, const plume::Rende
   if (split) [[unlikely]]
     gpu_profile::Mark(s, SasrtResolvePartLabel(surface, 0));
   TransitionSurfaceLocked(surface, plume::RenderTextureLayout::SHADER_READ);
-  return DrawCopyFromSlotLocked(source_slot, dest, rect, host_x, host_y, color_scale, split ? surface : nullptr);
+  return DrawCopyFromSlotLocked(source_slot, dest, rect, host_x, host_y, color_scale, split ? surface : nullptr, nullptr,
+                                  clamp_edge);
 }
 
 // pgr3-nx (2026-12-02, pgr3_resolve_layer_draw; the GPU block): a colour resolve into a face of a cube destination drawn
@@ -23425,7 +23449,14 @@ static void ResolveTargetsLockedImpl(const u32 *targets, u32 flags, const ClearR
         } else if (dest->host_format != surface->format) {
           // blur-nx (2026-11-10, port 76; its key 212: blur_renut_resolve_keep_dest): a destination kept in another format
           // (ResolveTarget): its part written by a draw that converts.
-          if (!(slice == 0 && z == 0 && dest_level == 0 && DrawResolveCopy(surface, dest, rect, host_x, host_y, true))) {
+          const bool clamp_edge = host_x == 0 && host_y == 0 && !dest->stacked &&
+                                  dest->dimension == TextureDimension::Tex2D &&
+                                  rect.right - rect.left >= int32_t(surface->scale.Size(64)) &&
+                                  rect.bottom - rect.top >= int32_t(surface->scale.Size(64)) &&
+                                  (uint32_t(rect.right - rect.left) < dest->alloc_width ||
+                                   uint32_t(rect.bottom - rect.top) < dest->alloc_height);
+          if (!(slice == 0 && z == 0 && dest_level == 0 &&
+                DrawResolveCopy(surface, dest, rect, host_x, host_y, true, 1.0f, clamp_edge))) {
             static uint32_t logged = 0;
             if (LogLimited(logged, 8))
               RGPU_WARN("[renut] resolve into {:08X} kept in format {} (source format {}) not drawn (level {}, slice "

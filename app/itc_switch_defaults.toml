@@ -25,6 +25,18 @@ sasrt_gpu_vs_input_mask = true
 audio_switch_pump_pairs = true
 kernel_handle_lookup_striped = true
 switch_thread_cores = "@8258DE50=0x4,@8245BE08=0x4,@8245BED0=0x4"
+switch_yield_spin = 64
+
+# Confirmed zero-hit checks over full console gameplay logs (docs/render-thread-turn-offs.md).
+switch_perf_count_calls = false
+sasrt_gpu_skip_inert_draws = false
+banjo_renut_stream_redeem = false
+banjo_renut_shared_dedupe = false
+banjo_gpu_tess_grid = false
+sasrt_gpu_stencil_noop = false
+banjo_renut_cull_both = false
+sasrt_gpu_skip_cull_both = false
+sasrt_gpu_clip_spec = false
 
 # Logs go to logs/rex/ next to the NRO; the file writer is a thread of its own so the game never waits for the SD.
 log_level = "info"

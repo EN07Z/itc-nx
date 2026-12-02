@@ -111,6 +111,7 @@ inline bool LockTexturesAlwaysChecked() {
 // sasrt-nx (2026-11-21, sasrt_resolve_remake_carry; port 257): render/draw.cpp, a resolve destination's content drawn
 // into the texture made again for it.
 bool SasrtCarryResolveContentLocked(HostTexture *from, HostTexture *to);
+void ForgetBoundTargetsLocked();
 
 namespace {
 
@@ -1788,7 +1789,32 @@ HostTexture *ResolveTarget(u32 texture_va, plume::RenderFormat format, RenderSca
     }
     // A new render target has no defined content, and D3D12 wants it
     // discarded (or cleared) before a resolve or copy writes part of it.
-    if (plume::RenderCommandList *cmd = Video::CommandListLocked()) {
+    // On deko3d, discardTexture is a no-op and pooled images keep previous
+    // GPU/HwCompression contents, so clear new colour resolve targets to 0
+    // when not immediately overwritten by CarryResolveContent (matches BuildTarget).
+    if (!carry_from && !depth && IsDeko3D() && banjo::renut_gpu::Deko3DClearNewOn() && slot->render_target) {
+      if (plume::RenderCommandList *cmd = Video::CommandListLocked()) {
+        TransitionTextureLocked(slot.get(), plume::RenderTextureLayout::COLOR_WRITE);
+        if (!slot->copy_framebuffer && slot->dimension == TextureDimension::Tex2D && !slot->stacked) {
+          const plume::RenderTexture *att = slot->texture.get();
+          slot->copy_framebuffer = State().device->createFramebuffer(plume::RenderFramebufferDesc(&att, 1));
+        }
+        plume::RenderFramebuffer *fb = slot->copy_framebuffer.get();
+        std::unique_ptr<plume::RenderFramebuffer> tmp_fb;
+        if (!fb) {
+          const plume::RenderTexture *att = slot->texture.get();
+          tmp_fb = State().device->createFramebuffer(plume::RenderFramebufferDesc(&att, 1));
+          fb = tmp_fb.get();
+        }
+        if (fb) {
+          cmd->setFramebuffer(fb);
+          cmd->clearColor(0, plume::RenderColor(0.0f, 0.0f, 0.0f, 0.0f));
+          ForgetBoundTargetsLocked();
+          if (tmp_fb)
+            Video::RetireLocked(std::move(tmp_fb));
+        }
+      }
+    } else if (plume::RenderCommandList *cmd = Video::CommandListLocked()) {
       TransitionTextureLocked(slot.get(), plume::RenderTextureLayout::COLOR_WRITE);
       cmd->discardTexture(slot->texture.get());
     }
