@@ -1,1 +1,2 @@
-# itc-nx (Port 504): populated in Step 7 after PC/Switch guard verification.
+# itc-nx (Port 504): hand-written natives in app/src/cpu/hot/banjo_hand_natives.h.
+8258CAA0 exact=r1,r3,r4,r5,r6,r7,r8,r14,r15,r16,r17,r18,r19,r20,r21,r22,r23,r24,r25,r26,r27,r28,r29,r30,r31   # Genki 16-byte ring allocator (Main XThread rank 1, ~20% samples; fast path leaves r9-r12/cr6 untouched, slow path falls back)

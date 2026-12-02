@@ -1,1 +1,2 @@
-# itc-nx (Port 504): populated in Step 7.
+# itc-nx (Port 504): functions with hand-written natives (banjo_hand_natives.h).
+8258CAA0

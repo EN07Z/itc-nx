@@ -821,11 +821,13 @@ void PoisonDead(PPCContext& ctx, const RegSkip& skip) {
     if (!told.exchange(true, std::memory_order_relaxed))
       REXLOG_INFO("[hot] banjo_hot_poison_dead: the copies' dead-after-return registers get garbage from now on");
   }
-  for (uint32_t m = skip.gpr; m; m &= m - 1) {
+  // Never poison r1, r2, r13, or non-volatile GPRs/FPRs (r14..r31, f14..f31): a hand native's
+  // skip set includes registers its declined cold path writes and restores, which callers keep.
+  for (uint32_t m = skip.gpr & 0x00001FF9u; m; m &= m - 1) {
     const int i = __builtin_ctz(m);
     const_cast<PPCRegister*>(Gpr(ctx, i))->u64 = 0xBAD0BAD0BAD00000ull | uint64_t(i);
   }
-  for (uint32_t m = skip.fpr; m; m &= m - 1) {
+  for (uint32_t m = skip.fpr & 0x00003FFFu; m; m &= m - 1) {
     const int i = __builtin_ctz(m);
     const_cast<PPCRegister*>(Fpr(ctx, i))->u64 = 0x7FF4BAD0BAD00000ull | uint64_t(i);
   }
