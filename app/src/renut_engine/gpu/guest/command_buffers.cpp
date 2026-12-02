@@ -331,13 +331,11 @@ static_assert(kFetchBytes % kChunkBytes == 0 && kPlainChunks <= 64);
 constexpr uint64_t kAllChunks = kPlainChunks == 64 ? ~uint64_t(0) : (uint64_t(1) << kPlainChunks) - 1;
 
 // Chunk i's offset in the device, and its size (the tail's last is short).
-// banjo-nx (2026-10-20, banjo_renut_chain_reuse_replays): an op's chunks (plain_dirty) as draw.h's ChainHint chunks:
-// the fetch constants' twelve are the chain's 18-29 (device bytes 0x480-0x77F), the tail's are the chain's from 30.
+// itc-nx (XDK 2.0.3215): m_Constants at 0x400 (chunk 16), 12 fetch chunks -> 28 head chunks, tail at 0x2700.
 constexpr u32 kChainFirstFetchChunk = kFetchBegin / kChunkBytes;
 static_assert(kFetchBegin % kChunkBytes == 0 && kChainFirstFetchChunk + kFetchChunks == kChainHeadChunks &&
               kTailBegin == kChainTailBegin && kChainHeadChunks + kTailChunks <= 128);
-// banjo-nx (2026-10-26): as shifts (a loop over the chunks before): the fetch constants' up by 18, the tail's from 30.
-static_assert(kFetchChunks == 12 && kChainFirstFetchChunk == 18 && kChainHeadChunks == 30 &&
+static_assert(kFetchChunks == 12 && kChainFirstFetchChunk == 16 && kChainHeadChunks == 28 &&
               kChainHeadChunks + kPlainChunks - kFetchChunks <= 128);
 void PlainToChain(uint64_t plain, uint64_t out[2]) {
   const uint64_t tail = plain >> kFetchChunks;
@@ -902,6 +900,8 @@ void SyncPendingCount() {
 }
 
 u32 RecordingBuffer(u32 device_va) {
+  if (!d3d::kDeviceOffsetCommandBuffer)
+    return 0u;
   const auto *word = GuestPtr<const be_u32>(device_va + d3d::kDeviceOffsetCommandBuffer);
   return word ? u32(*word) : 0u;
 }
@@ -1043,7 +1043,8 @@ uint64_t ChangedChunks(const u8 *device, u8 *shadow) {
 // renut-ultimate (2026-11-20, port 196): TFU-nx (2026-11-11): XDK 2.0.6534's is 12,712 bytes (0x31A8, as N&B's base):
 // 40 bytes. S4ep1-nx (2026-11-14): XDK 2.0.11626's is 12,888 bytes (0x3258): 24 bytes, one vector and one word.
 // TakeLastChunk takes any of the three (a port at another XDK changes d3d.h's snapshot size, not this).
-static_assert(kLastChunkBytes == 24 || kLastChunkBytes == 32 || kLastChunkBytes == 40, "TakeLastChunk's loads");
+static_assert(kLastChunkBytes == 24 || kLastChunkBytes == 32 || kLastChunkBytes == 36 || kLastChunkBytes == 40,
+              "TakeLastChunk's loads");
 inline uint64_t TakeChunk(const u8 *device, u8 *shadow) {
 #if defined(__aarch64__)
   const uint8x16_t a0 = vld1q_u8(device), a1 = vld1q_u8(device + 16);
@@ -1084,6 +1085,13 @@ inline uint64_t TakeLastChunk(const u8 *device, u8 *shadow) {
       std::memcpy(&x, device + 32, 8);
       std::memcpy(&y, shadow + 32, 8);
       std::memcpy(shadow + 32, &x, 8);
+      return uint64_t((vmaxvq_u8(vorrq_u8(d0, d1)) != 0) | (x != y));
+    } else if constexpr (kLastChunkBytes == 36) {
+      // itc-nx (XDK 2.0.3215): 32 bytes + last 4-byte word.
+      uint32_t x, y;
+      std::memcpy(&x, device + 32, 4);
+      std::memcpy(&y, shadow + 32, 4);
+      std::memcpy(shadow + 32, &x, 4);
       return uint64_t((vmaxvq_u8(vorrq_u8(d0, d1)) != 0) | (x != y));
     }
     return vmaxvq_u8(vorrq_u8(d0, d1)) != 0;
@@ -1335,8 +1343,8 @@ size_t CopyState(HostCommandBuffer &buffer, const u8 *device, uint64_t plain_dir
 // defaults. A recording's first op keeps every chunk, so replaying it wrote those over the running device: 75 % of the
 // draws of the first mission had no targets and were dropped, without a word. Now: the words that differ from the device
 // at Begin are the recording's, the others come from the running device. Float constants are apart: vs_set, ps_set.
-constexpr u32 kInheritTailBegin = u32(offsetof(d3d::Device, m_Constants)) + 0x2300;  // 0x2780, after both float blocks
-static_assert(kInheritTailBegin == 0x2780);
+constexpr u32 kInheritTailBegin = u32(offsetof(d3d::Device, m_Constants)) + 0x2300;  // 0x2700, after both float blocks
+static_assert(kInheritTailBegin == 0x2700);
 
 // blur-nx (2026-11-11, CPU batch 2): the words that differ from the device at Begin, 128 bytes (one set_words word) at a
 // time. The console race profile of the LTO+PGO build had this scan, inlined into NewOp, at about 5 % of a core on the
@@ -3688,7 +3696,7 @@ struct Scope {
           ++replay_state_logged;
           std::string words;
           u32 differing = 0;
-          for (u32 at = 0x2780; at + 4 <= d3d::kDeviceSnapshotSize; at += 4) {
+          for (u32 at = 0x2700; at + 4 <= d3d::kDeviceSnapshotSize; at += 4) {
             if (std::memcmp(state + at, running + at, 4) == 0)
               continue;
             if (++differing <= 60)

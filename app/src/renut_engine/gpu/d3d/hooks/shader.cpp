@@ -187,9 +187,9 @@ void ReleaseHostShader(ShaderRecord *record) {
 // 0x826375D8) lay out a shader object: the container's virtual part copied
 // after the D3D header, and a pointer to its physical part (literal constants
 // and microcode). Objects in bundles have the same layout.
-constexpr u32 kVertexShaderContainer = 0x368;
-constexpr u32 kVertexShaderPhysical = 0x20;
-constexpr u32 kPixelShaderContainer = 0x28;
+constexpr u32 kVertexShaderContainer = 0x250;
+constexpr u32 kVertexShaderPhysical = 0x30;
+constexpr u32 kPixelShaderContainer = 0x38;
 constexpr u32 kPixelShaderPhysical = 0x18;
 
 // Guest shader objects registered in place, by object address. The render
@@ -931,24 +931,47 @@ void XGRegisterVertexShader_hook(u32 shader, u32 physical) {
   word(0x00) = 6u;            // Common: D3DRTYPE_VERTEXSHADER
   word(0x04) = 1u;            // ReferenceCount
   word(0x14) = 0xFFFF0000u;   // BaseFlush
-  const u32 slots = (u32(word(kVertexShaderContainer)) & 0x20) ? 2 : 1;
-  for (u32 slot = 0; slot < slots; ++slot) {
-    const u32 bind = 0x28 + slot * 0x1A0;
-    const u32 table = u32(word(0x380 + slot * 8));
-    const u32 fetches = u32(word(table + 0x384));
-    const u32 microcode = u32(word(kVertexShaderPhysical)) + u32(word(table + 0x368));
-    const u32 list = table + 0x368 + (u32(word(table + 0x380)) + 9) * 4;
+  if constexpr (kVertexShaderContainer == 0x250u) {
+    // XDK 2.0.3215 (itc-nx sub_822A8740): single slot, container offset at +0x264,
+    // fetch IDs written at +0x40 and 12-byte vertex fetch instructions at +0xC0.
+    word(0x18) = 0xFFFFFFFFu;
+    const u32 table = kVertexShaderContainer + u32(word(0x264));
+    const u32 fetches = u32(word(table + 28));
+    word(0x3C) = fetches;
+    const u32 list = table + (u32(word(table + 24)) + 10) * 4;
     for (u32 i = 0; i < fetches; ++i) {
-      const u32 source = (u32(word(list + i * 4)) & 0xFFF) * 12 + microcode;
-      const u32 destination = shader + bind + 0x1C + i * 12;
+      const u32 entry = u32(word(list + i * 4));
+      word(0x40 + i * 4) = entry;
+      const u32 source = (entry & 0xFFFu) * 12 + physical;
+      const u32 destination = shader + 0xC0 + i * 12;
       if (destination != source) {
         u8 *to = GuestPtr<u8>(destination);
-        const u8 *from = GuestPtr<const u8>(source);
+        const u8 *from = source < 0x20000000u ? GuestPhysicalPtr<const u8>(source)
+                                              : GuestPtr<const u8>(source);
         if (to && from)
           std::memmove(to, from, 12);
       }
     }
-    word(bind) = 0xFFFFFFFFu;
+  } else {
+    const u32 slots = (u32(word(kVertexShaderContainer)) & 0x20) ? 2 : 1;
+    for (u32 slot = 0; slot < slots; ++slot) {
+      const u32 bind = 0x28 + slot * 0x1A0;
+      const u32 table = u32(word(0x380 + slot * 8));
+      const u32 fetches = u32(word(table + 0x384));
+      const u32 microcode = u32(word(kVertexShaderPhysical)) + u32(word(table + 0x368));
+      const u32 list = table + 0x368 + (u32(word(table + 0x380)) + 9) * 4;
+      for (u32 i = 0; i < fetches; ++i) {
+        const u32 source = (u32(word(list + i * 4)) & 0xFFF) * 12 + microcode;
+        const u32 destination = shader + bind + 0x1C + i * 12;
+        if (destination != source) {
+          u8 *to = GuestPtr<u8>(destination);
+          const u8 *from = GuestPtr<const u8>(source);
+          if (to && from)
+            std::memmove(to, from, 12);
+        }
+      }
+      word(bind) = 0xFFFFFFFFu;
+    }
   }
   RegisterGuestShader(shader, physical, false);
 }
@@ -1117,9 +1140,9 @@ void D3DVertexShader_Bind_hook(u32 shader_va, u32 declaration_va, mapped_u32 str
 
 } // namespace
 
-BANJO_RENUT_HOOK(sub_824D6120, D3DDevice_CreateVertexShader_hook);  // D3DDevice_CreateVertexShader  // katamari-nx: N&B sub_826377C0, signature 0.85 (next 0.55)
-BANJO_RENUT_HOOK(sub_824D6010, D3DDevice_CreatePixelShader_hook);  // D3DDevice_CreatePixelShader  // katamari-nx: N&B sub_826375D8, D3DDevice_CreatePixelShader: CreateVertexShader takes sub_824D6120 (0.85); this one's next best, 0.66
-BANJO_RENUT_HOOK(sub_824D4C50, D3DDevice_CreateVertexDeclaration_hook);  // D3DDevice_CreateVertexDeclaration  // katamari-nx: N&B sub_826379A0, signature 0.77 (next 0.47)
-BANJO_RENUT_UNHOOKED_HOOK(sub_8263FBD0, D3DVertexShader_Bind_hook);  // D3DVertexShader_Bind  // katamari-nx: not hooked (D3DVertexShader_Bind: no clear counterpart (sig 0.35/0.28))
-BANJO_RENUT_HOOK(sub_824D4838, XGRegisterVertexShader_hook);  // XGRegisterVertexShader  // katamari-nx: N&B sub_826376C8, signature 0.91 (next 0.32)
-BANJO_RENUT_UNHOOKED_HOOK(sub_826375A0, XGRegisterPixelShader_hook);  // XGRegisterPixelShader  // katamari-nx: not hooked (XGRegisterPixelShader: no counterpart (sig 0.26))
+BANJO_RENUT_HOOK(sub_822AA018, D3DDevice_CreateVertexShader_hook);  // D3DDevice_CreateVertexShader  // itc-nx
+BANJO_RENUT_HOOK(sub_822A9EE8, D3DDevice_CreatePixelShader_hook);  // D3DDevice_CreatePixelShader  // itc-nx
+BANJO_RENUT_HOOK(sub_822A8980, D3DDevice_CreateVertexDeclaration_hook);  // D3DDevice_CreateVertexDeclaration  // itc-nx
+BANJO_RENUT_UNHOOKED_HOOK(sub_8263FBD0, D3DVertexShader_Bind_hook);  // D3DVertexShader_Bind  // itc-nx: unused
+BANJO_RENUT_HOOK(sub_822A8740, XGRegisterVertexShader_hook);  // XGRegisterVertexShader  // itc-nx
+BANJO_RENUT_HOOK(sub_822A85B8, XGRegisterPixelShader_hook);  // XGRegisterPixelShader  // itc-nx
