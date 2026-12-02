@@ -129,12 +129,19 @@ endif()
 # conversions not rare: 80 a second) and #42 (4 % of vector max/min lanes differ) out of the set; BLUR_NX_ONLY names
 # switches to use alone (a ;-list, for a bisect; #2 and #42 only this way), BLUR_NX_SKIP leaves some out. Every
 # generated file, the copies and the SDK change with them: retrain the PGO profile.
-option(BLUR_NEAR_EXACT "blur-nx's near-exact compile-time switches (not bit-exact in rare cases)" OFF)
-set(BLUR_NX_ONLY "" CACHE STRING "With BLUR_NEAR_EXACT: only these switches (a ;-list, for a bisect; empty: all)")
+if(REXGLUE_PLATFORM_SWITCH)
+    set(_itc_near_exact_default ON)
+    set(_itc_nx_only_default "REX_NX_SNAN_PASS;REX_NX_FCTI_NO_NAN;REX_NX_RN_ONLY;REX_NX_XER_SO_ZERO;REX_NX_DIV_NO_CHECK;REX_NX_NO_TRAPS;REX_NX_VMINMAX_FAST")
+else()
+    set(_itc_near_exact_default OFF)
+    set(_itc_nx_only_default "")
+endif()
+option(BLUR_NEAR_EXACT "blur-nx's near-exact compile-time switches (not bit-exact in rare cases)" ${_itc_near_exact_default})
+set(BLUR_NX_ONLY "${_itc_nx_only_default}" CACHE STRING "With BLUR_NEAR_EXACT: only these switches (a ;-list, for a bisect; empty: all)")
 set(BLUR_NX_SKIP "" CACHE STRING "With BLUR_NEAR_EXACT: every switch but these (a ;-list)")
 set(_blur_nx_switches REX_NX_SNAN_PASS REX_NX_DIV_NO_CHECK REX_NX_FCMP_NO_UN REX_NX_XER_SO_ZERO REX_NX_NO_TRAPS)
 if(BLUR_NEAR_EXACT AND NOT BLUR_NX_ONLY STREQUAL "")
-    list(APPEND _blur_nx_switches REX_NX_FCTI_NO_NAN REX_NX_VMINMAX_FAST)
+    list(APPEND _blur_nx_switches REX_NX_FCTI_NO_NAN REX_NX_VMINMAX_FAST REX_NX_RN_ONLY)
 endif()
 if(BLUR_NEAR_EXACT)
     foreach(_s ${_blur_nx_switches})
@@ -171,7 +178,7 @@ endif()
 if(TARGET renut_codegen)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_custom_command(OUTPUT "${CMAKE_CURRENT_SOURCE_DIR}/generated/codegen.build.stamp" APPEND
-        COMMAND "${CMAKE_COMMAND}" -E env "REXSDK_DIR=${REXSDK_DIR}"
+        COMMAND "${CMAKE_COMMAND}" -E env "REXSDK_DIR=${REXSDK_DIR}" "BLUR_NX_R1_ASSUME=1" "SSASR_CALL_RELOADS=1"
                 "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/post_codegen.py")
 endif()
 # The codegen flavour (written by tools/post_codegen.py) names the build in the "[enhancements]" log line.
@@ -371,7 +378,7 @@ endforeach()
 # compute a denormal operand in the wrong mode. It bought sa2-nx at most 0.5 % of one file. Not exact, so off;
 # -DBANJO_GENERATED_NO_TRAPPING_MATH=ON puts it back for a measurement.
 option(BANJO_GENERATED_MATH_FLAGS "-fno-math-errno on the generated game code" ON)
-option(BANJO_GENERATED_NO_TRAPPING_MATH "-fno-trapping-math on the generated game code (not exact, see the comment)" OFF)
+option(BANJO_GENERATED_NO_TRAPPING_MATH "-fno-trapping-math on the generated game code (not exact, see the comment)" ${_itc_near_exact_default})
 if(BANJO_GENERATED_MATH_FLAGS AND TARGET renut_recomp AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(renut_recomp PRIVATE -fno-math-errno)
     foreach(_renut_module ${_renut_module_targets})  # dmc_devil-nx (DMC_MODULE_TARGET_FLAGS)
@@ -525,7 +532,7 @@ endif()
 # ssasr-nx (2026-11-26, the non-exact batch and batch 4; renut-ultimate: every one OFF): its non-exact switches
 # and census builds (docs/off-by-default.md section 13; each needs its census on the port's own race first).
 option(SSASR_RELAXED_FLOATS "Float results may differ in their last bits (the picture can change; OFF by default)" OFF)
-option(SSASR_NON_EXACT "Non-exact changes that leave float results alone in practice (OFF by default)" OFF)
+option(SSASR_NON_EXACT "Non-exact changes that leave float results alone in practice (OFF by default)" ${_itc_near_exact_default})
 if(SSASR_RELAXED_FLOATS)
     add_compile_definitions(REX_SSASR_SINGLE_LOOSE REX_VMX_ESTIMATE_ONE_STEP)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

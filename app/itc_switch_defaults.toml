@@ -23,6 +23,7 @@ asura_guest_workers_round_robin = false
 ssasr_submit_worker = false
 sasrt_gpu_vs_input_mask = true
 audio_switch_pump_pairs = true
+kernel_handle_lookup_striped = true
 switch_thread_cores = "@8258DE50=0x4,@8245BE08=0x4,@8245BED0=0x4"
 
 # Logs go to logs/rex/ next to the NRO; the file writer is a thread of its own so the game never waits for the SD.

@@ -1,1 +1,19 @@
-# itc-nx (Port 504): populated by Step 6g find_self_loops check.
+# itc-nx (Port 504): functions kept on REX_LOOP_BARRIER() when SSASR_NON_EXACT / REX_SSASR_LOOSE_BARRIERS is ON.
+# Identified by tools/find_self_loops.py comparing app/out/switch/renut (6 in recompiled functions) against
+# app/out/switch-nonexact/renut (22 in recompiled functions, +16 functions / +17 b . self-branches).
+8249B308
+8249D210
+8249E378
+824AA3F8
+824AB540
+824B83A8
+824B89C8
+824BABB0
+824BC5F8
+824C0DF8
+824C1310
+824C1848
+824C1B30
+824C1F68
+825B36B8
+825C2D90
