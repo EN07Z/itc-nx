@@ -410,7 +410,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
       {C("1280x720", "720", "720"), C("1408x792", "792", "792"), C("1536x864", "864", "864"),
        C("1600x900", "900", "900"), C("1664x936", "936", "936"), C("1728x972", "972", "972"),
        C("1792x1008", "1008", "1008"), C("1920x1080", "1080", "1080")},
-      5, Tr(H_DOCKED));
+      7, Tr(H_DOCKED));
   add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
       TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
   // ssasr-nx (2026-11-28, the user: "could we also add an option in the games config in game menu to adjust the gamma
