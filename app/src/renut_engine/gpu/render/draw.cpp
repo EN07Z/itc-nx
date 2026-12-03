@@ -7,6 +7,7 @@
 #include "renut_engine/gpu/stage_census.h"  // blur-nx (2026-11-17, the Renut audit's census)
 #include "renut_engine/gpu/host_batch.h"  // blur-nx (2026-11-18, the Renut host batch)
 #include "renut_engine/gpu/render/smaa.h"
+#include "renut_engine/gpu/render/fxaa.h"
 #include "renut_engine/gpu/render/ui_scale.h"  // banjo-nx (2026-10-21, internal resolution)  // banjo-nx (2026-10-21): banjo_renut_smaa
 
 #include <algorithm>
@@ -14,7 +15,9 @@
 #include <chrono>
 #include <atomic>
 #include <bit>
+#if defined(RENUT_PRESHADER_CHECK_ROUNDING)
 #include <cfenv>  // ssasr-nx (2026-12-01): PushPreshaderLocked's rounding mode
+#endif
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -3784,6 +3787,28 @@ ViewportState ComputeViewportSlow(const GuestDevice &device, const Targets &t);
 // reads is the same: the device words (VteControl, the six viewport values, ModeControl, WindowOffset, the window
 // scissor, 0x29C0), the predicated tile (worked out first: it reads the replay's predication and the tiles), the
 // targets' sizes and scale, and the half-pixel switch.
+// banjo-nx (2026-10-27, render thread night): fixed-size equality as 8-byte loads, inline: GCC called the C library's
+// memcmp for these (the texture slots' device and header words at every slot of every draw, the render state's words).
+template <size_t N>
+[[gnu::always_inline]] inline bool SameBytes(const void *a, const void *b) {
+  static_assert(N % 8 == 0);
+  uint64_t diff = 0;
+  for (size_t i = 0; i < N; i += 8) {
+    uint64_t x, y;
+    std::memcpy(&x, static_cast<const u8 *>(a) + i, 8);
+    std::memcpy(&y, static_cast<const u8 *>(b) + i, 8);
+    diff |= x ^ y;
+  }
+  return diff == 0;
+}
+
+[[gnu::always_inline]] inline bool SameU32Words(const u32 *a, const u32 *b, u32 count) {
+  u32 diff = 0;
+  for (u32 i = 0; i < count; ++i)
+    diff |= a[i] ^ b[i];
+  return diff == 0;
+}
+
 ViewportState ComputeViewport(const GuestDevice &device, const Targets &t) {
   const d3d::Device &dev = device.dev();
   const d3d::ValuesPacket &v = dev.m_ValuesPacket;
@@ -3819,7 +3844,7 @@ ViewportState ComputeViewport(const GuestDevice &device, const Targets &t) {
   static u32 last_key[24];
   static ViewportState last;
   static bool valid = false;
-  if (valid && std::memcmp(key, last_key, sizeof(key)) == 0)
+  if (valid && SameBytes<sizeof(key)>(key, last_key))
     return last;
   // blur-nx (2026-11-18, the Renut host batch's #32, blur_renut_viewport_memo / A/B 239): the last eight answers by
   // their inputs (the frame goes back and forth between a few viewports: the shadow maps, the scene, the passes after
@@ -3829,7 +3854,7 @@ ViewportState ComputeViewport(const GuestDevice &device, const Targets &t) {
     static ViewportState states[8];
     static u32 count = 0, next = 0;
     for (u32 e = 0; e < count; ++e) {
-      if (std::memcmp(key, keys[e], sizeof(key)) == 0) {
+      if (SameBytes<sizeof(key)>(key, keys[e])) {
         if (::renut::gpu::host_batch::VerifyOn()) {  // blur-nx (2026-11-18): the kept answer against one made now
           const ViewportState now = ComputeViewportSlow(device, t);
           if (std::memcmp(&now, &states[e], sizeof(now)) != 0) {
@@ -4699,7 +4724,7 @@ bool SsasrClampCensusOn();  // ssasr-nx (2026-12-01): ssasr_diag_clamp_census, d
     const u32 bytes = (count + 3u) / 4u * 16u;
     PreshaderShadow &shadow = set ? g_pre2_shadow : g_pre_shadow;
     if (shadow.generation == s.list_generation && shadow.count >= count &&
-        std::memcmp(shadow.words, out, count * 4) == 0)
+        SameU32Words(shadow.words, out, count))
       continue;
     banjo::renut_gpu::record::PushUniform(cmd, ubo, kFloatConstantsUboBytes,
                                           (set ? kPreshader2Register : kPreshaderRegister) * 16, out, bytes);
@@ -4732,9 +4757,11 @@ bool RunPreshaderProgram(const std::vector<uint32_t> &program, const ShaderRecor
       w = 0;
     return w;
   };
+#if defined(RENUT_PRESHADER_CHECK_ROUNDING)
   const int mode = std::fegetround();
   if (mode != FE_TONEAREST)
     std::fesetround(FE_TONEAREST);
+#endif
   u32 stack[64];
   u32 sp = 0;
   int slot = -1;
@@ -4829,8 +4856,10 @@ bool RunPreshaderProgram(const std::vector<uint32_t> &program, const ShaderRecor
     }
   }
   finish();
+#if defined(RENUT_PRESHADER_CHECK_ROUNDING)
   if (mode != FE_TONEAREST)
     std::fesetround(mode);
+#endif
   count = std::min<u32>(u32(slot + 1), max_slots);
   return ok;
 }
@@ -5151,7 +5180,7 @@ bool RunPreshaderProgram(const std::vector<uint32_t> &program, const ShaderRecor
       if (literal_regs && ((literal_regs[r / 32] >> (r % 32)) & 1))
         continue;  // the literal (checked below)
       ok = ((last.valid[r / 32] >> (r % 32)) & 1) &&
-           std::memcmp(last.bytes + r * 16, constants.Register(r), 16) == 0;
+           SameBytes<16>(last.bytes + r * 16, constants.Register(r));
     }
     if (literals) {
       for (u32 i = 0; i < literals->literalCount && ok; ++i) {
@@ -5170,21 +5199,6 @@ bool RunPreshaderProgram(const std::vector<uint32_t> &program, const ShaderRecor
 }
 
 #endif  // PLUME_DEKO3D (the pushed buffers; banjo-nx 2026-10-29: the helpers below are every build's, the PC's too)
-
-// banjo-nx (2026-10-27, render thread night): fixed-size equality as 8-byte loads, inline: GCC called the C library's
-// memcmp for these (the texture slots' device and header words at every slot of every draw, the render state's words).
-template <size_t N>
-[[gnu::always_inline]] inline bool SameBytes(const void *a, const void *b) {
-  static_assert(N % 8 == 0);
-  uint64_t diff = 0;
-  for (size_t i = 0; i < N; i += 8) {
-    uint64_t x, y;
-    std::memcpy(&x, static_cast<const u8 *>(a) + i, 8);
-    std::memcpy(&y, static_cast<const u8 *>(b) + i, 8);
-    diff |= x ^ y;
-  }
-  return diff == 0;
-}
 
 // SharedConstants: the lines that differ from what the buffer holds (PushSharedConstants).
 // banjo-nx (2026-10-20, from sa2-nx, banjo_renut_chain_reuse): the pushes counted; 'equal_lines' (bit i = 64-byte line i) are lines the
@@ -14200,7 +14214,7 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
     if (verify && !((fields & (kFieldBools | kFieldViewPackets)) || entries_changed || depth_only != f.depth_only ||
                     targets_changed) &&
         (func != sc.alpha_test_func || threshold != sc.alpha_threshold ||
-         std::memcmp(booleans, sc.booleans, sizeof(booleans)) != 0)) {
+         !SameBytes<sizeof(booleans)>(booleans, sc.booleans))) {
       static uint32_t logged = 0;
       if (logged++ < 8)
         RGPU_WARN("banjo_renut_fast_draw_verify: the kept bools or alpha test differ from the device's");
@@ -14478,11 +14492,11 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   if (sk_hit && verify) [[unlikely]] {
     const FetchSpec vf = FetchSpecWords(sc, *vs, geometry.per_instance, ab_off);
     const SasrtSpecWords vw = SasrtSpecWordsOf(sc, vs->entry, ps_entry, &vs_constants, &targets, sk_mask);
-    if (vf.kind != sk.fetch.kind || std::memcmp(vf.types, sk.fetch.types, sizeof(vf.types)) != 0 ||
-        std::memcmp(vf.bound, sk.fetch.bound, sizeof(vf.bound)) != 0 ||  // ssasr-nx (2026-11-30)
-        std::memcmp(vf.types_hi, sk.fetch.types_hi, sizeof(vf.types_hi)) != 0 ||
+    if (vf.kind != sk.fetch.kind || !SameBytes<sizeof(vf.types)>(vf.types, sk.fetch.types) ||
+        !SameBytes<sizeof(vf.bound)>(vf.bound, sk.fetch.bound) ||  // ssasr-nx (2026-11-30)
+        !SameBytes<sizeof(vf.types_hi)>(vf.types_hi, sk.fetch.types_hi) ||
         SasrtPlainFetchMask(sc, ps_entry, vs->entry) != sk.plain || SasrtClipBit(sc) != sk.clip ||
-        std::memcmp(vw.w, sk.words.w, sizeof(vw.w)) != 0) {
+        !SameBytes<sizeof(vw.w)>(vw.w, sk.words.w)) {
       ++g_spec_verify_differ;
       static uint32_t logged = 0;
       if (logged++ < 16)
@@ -14644,6 +14658,9 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   plume::RenderPipeline *pipeline = f.pipeline;
   if (!pipeline)
     return -1;
+  if (targets.color_count >= 1 &&
+      FxaaAfterOpaquePs(device_ps ? device_ps->hash : 0ull, f.kp->blend_control[0], targets.colors[0])) [[unlikely]]
+    return FastMiss(kFastSpecial);
 #if defined(PLUME_DEKO3D)
   // banjo-nx (2026-10-27, deko3d recording): a pipeline to bind: its draw-time lines, while the targets, the refresh
   // and the viewport go first (setPipeline, bindGraphicsBuffers and bindTextures read them).
@@ -14757,12 +14774,13 @@ int FastDrawLocked(const u8 *device_state, const DrawCall &call, const ReplayCon
   // banjo-nx (2026-11-21, its lean batch): sasrt_rt4_export_reads_fast's call apart, so the common call keeps the
   // constant empty streams (one call with the runtime value left LTO no specialised copy of BindStreams for the fast
   // path: one 14 KB copy at every draw).
+  static const GpuStreams kEmptyGpuStreams{};
   if (whole ? !BindWholeStreams(declaration->layout, whole_copies, base_draw ? 0u : geometry.whole_base,
                                 geometry.zero_stride_mask)
             : export_streams ? !BindStreams(device, call, *vs, shader_strides, declaration->layout,
                                             declaration->layout_hash, geometry, export_gpu_streams, nullptr)
                              : !BindStreams(device, call, *vs, shader_strides, declaration->layout,
-                                            declaration->layout_hash, geometry, GpuStreams{}, nullptr))
+                                            declaration->layout_hash, geometry, kEmptyGpuStreams, nullptr))
     return -1;
   if (targets_changed || (key_inputs && banjo::renut_gpu::DiagGpuShadersOn()) || SasrtProfileVsOn())
     f.profile_label = UINT32_MAX;  // the label reads the targets (and with the shaders' breakdown the shader and key)
@@ -18806,14 +18824,17 @@ bool DrawStateLockedInner(const u8 *device_state, const DrawCall &call, const Re
   // banjo-nx (2026-10-23, batch 6): the record's answer (DrawSummaryOf), not the list's scan at every draw.
   // sasrt-nx (2026-11-08, port 52): a composite with more targets too (Sonic Transformed's 2414CA963766CE4E writes two):
   // SMAA and the HUD scale on its first.
-  if (ps && targets.color_count >= 1 && !export_count && DrawSummaryOf(*ps).composite) {
-    // sasrt-nx (2026-11-08, sasrt_gpu_handover_with_smaa): a texture still sharing the target's image gets its resolve
-    // drawn before SMAA writes the image (the composite draw settled them already; this keeps SMAA safe on its own).
-    if (targets.colors[0]->handed && SmaaAfterPs(ps->hash))
+  if (ps && targets.color_count >= 1 && !export_count &&
+      (DrawSummaryOf(*ps).composite || FxaaAfterOpaquePs(ps->hash, key.blend_control[0], targets.colors[0]))) {
+    const bool use_fxaa = FxaaAfterOpaquePs(ps->hash, key.blend_control[0], targets.colors[0]);
+    const bool do_smaa = !banjo::renut_gpu::FxaaOn() && DrawSummaryOf(*ps).composite && SmaaAfterPs(ps->hash);
+    if (targets.colors[0]->handed && (do_smaa || use_fxaa))
       DepthHandOverBeforeBindLocked(targets.colors[0], nullptr, 0);
-    const bool smaa = SmaaAfterPs(ps->hash) && SmaaRunLocked(targets.colors[0]);
+    const bool smaa = (do_smaa && SmaaRunLocked(targets.colors[0])) ||
+                      (use_fxaa && FxaaRunLocked(targets.colors[0]));
     // ssasr-nx (2026-12-01, banjo_renut_smaa_also_after_ps): a menu's composite is SMAA's alone (not gameplay: no upscale).
-    const bool scaled = !DrawSummaryOf(*ps).smaa_only && UiScaleAfterCompositeLocked(targets.colors[0]);
+    const bool scaled = DrawSummaryOf(*ps).composite && !DrawSummaryOf(*ps).smaa_only &&
+                        UiScaleAfterCompositeLocked(targets.colors[0]);
     if (smaa || scaled) {
       g_bound.framebuffer = nullptr;
       g_bound.pipeline = nullptr;

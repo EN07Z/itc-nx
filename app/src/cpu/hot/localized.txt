@@ -1,2 +1,10 @@
-# itc-nx (Port 504): functions with hand-written natives (banjo_hand_natives.h).
+# itc-nx (Port 504): functions with hand-written natives and hot small leaves (<40 insns).
 8258CAA0
+825A7410
+825A71D0
+8209BD50
+820AB560
+821298C0
+8210B5B8
+8211B370
+8211B3F0

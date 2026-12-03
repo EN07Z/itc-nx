@@ -4,5 +4,7 @@
 #
 # Bootstrap: no tuning yet. Add keys here, not in the fixed settings, when they change the picture.
 
+banjo_renut_dynamic_resolution_handheld = true
+
 log_level = "info"
 log_file_writer = true

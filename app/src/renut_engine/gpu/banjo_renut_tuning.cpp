@@ -1016,7 +1016,11 @@ std::atomic<uint64_t> g_kind_depth_only{0}, g_kind_depth_plain{0}, g_kind_nothin
 std::atomic<uint64_t> g_const_vs_indexed{0}, g_const_ps_indexed{0}, g_const_draws{0}, g_const_registers{0};
 std::atomic<uint64_t> g_depth_only_draws{0};  // banjo_gpu_depth_only (package 28)
 std::atomic<uint64_t> g_resolves_drawn{0};  // banjo_deko3d_draw_resolves (2026-10-18)
+REXCVAR_DEFINE_BOOL(banjo_renut_fxaa, true, "Banjo/Enhancements",
+                    "Single-pass FXAA 3.11 over the 8-bit 1280x720 scene composite before 2D UI draws "
+                    "(replaces 3-pass HDR SMAA when banjo_renut_smaa is on)");
 std::atomic<uint64_t> g_smaa_runs{0};       // banjo_renut_smaa (2026-10-21)
+std::atomic<uint64_t> g_fxaa_runs{0};       // banjo_renut_fxaa
 std::atomic<uint64_t> g_ui_upscales[2]{};    // internal resolution (2026-10-21): composites scaled up, drawn at full size
 std::atomic<uint64_t> g_ui_depth[2]{};       // internal resolution: UI depth targets filled, draws kept a smaller one
 std::atomic<uint64_t> g_resolves_skipped[2];  // banjo_renut_resolve_skip (2026-10-19): colour, depth
@@ -1709,7 +1713,10 @@ void StatsGameFrame() {
                 g_depth_resolve_skip[1].exchange(0, std::memory_order_relaxed),
                 g_depth_resolve_skip[2].exchange(0, std::memory_order_relaxed));
   // banjo-nx (2026-10-21): how many frames had SMAA (banjo_renut_smaa), against the game frames of the line above.
-  if (REXCVAR_GET(banjo_renut_smaa))
+  if (REXCVAR_GET(banjo_renut_fxaa))
+    REXLOG_INFO("[renut] FXAA (banjo_renut_fxaa, on={}): {} frames", SmaaOn(),
+                g_fxaa_runs.exchange(0, std::memory_order_relaxed));
+  else if (REXCVAR_GET(banjo_renut_smaa))
     REXLOG_INFO("[renut] SMAA (banjo_renut_smaa, quality {}, threshold {:.3f}): {} frames", SmaaQuality(),
                 SmaaThreshold(), g_smaa_runs.exchange(0, std::memory_order_relaxed));
   // banjo-nx (2026-10-21): the internal resolution's frames.
@@ -1972,6 +1979,9 @@ bool ProgressiveSubmitOn() {  // port 164
 bool SmaaOn() {
   return REXCVAR_GET(banjo_renut_smaa) && g_ab_off.load(std::memory_order_relaxed) != 19;
 }
+bool FxaaOn() {
+  return REXCVAR_GET(banjo_renut_fxaa) && SmaaOn();
+}
 int SmaaQuality() { return REXCVAR_GET(banjo_renut_smaa_quality); }
 double SmaaThreshold() { return REXCVAR_GET(banjo_renut_smaa_threshold); }
 std::string SmaaAfterPsList() { return REXCVAR_GET(banjo_renut_smaa_after_ps); }
@@ -2113,6 +2123,9 @@ void CountDrawnResolve() {
 }
 void CountSmaa() {
   Bump(g_smaa_runs, 1);
+}
+void CountFxaa() {
+  Bump(g_fxaa_runs, 1);
 }
 int32_t RenderHeightHandheld() { return REXCVAR_GET(banjo_renut_render_height_handheld); }
 int32_t RenderHeightDocked() { return REXCVAR_GET(banjo_renut_render_height_docked); }

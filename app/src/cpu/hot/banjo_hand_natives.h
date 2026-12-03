@@ -38,6 +38,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 
 #include <rex/ppc/context.h>
 
@@ -2900,4 +2901,155 @@ template <class S>
 }
 
 }  // namespace n_8258CAA0
+
+// itc-nx: XDK C runtime memcpy (sub_825A7410) — identical contract to n_82C111C0 (std r3,-8(r1); forward copy; ld r3,-8(r1)).
+namespace n_825A7410 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return n_82C111C0::Native(ctx, base, s);
+}
+
+}  // namespace n_825A7410
+
+// itc-nx: XDK C runtime memset (sub_825A71D0) — identical 40 instructions to n_82C116F0.
+namespace n_825A71D0 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return n_82C116F0::Native(ctx, base, s);
+}
+
+}  // namespace n_825A71D0
+
+// itc-nx: XNA Math XMMatrixMultiply (sub_8209BD50: r3 = dst, r4 = m1, r5 = m2).
+// Computes the 4x4 matrix product using local SIMD vectors directly from m1/m2 without copying 128 bytes through
+// the stack red-zone [sp-128, sp) and reloading with double byte swaps. Safe for in-place dst==r4 or dst==r5.
+// Writes the stack red-zone only under Logged guard runs so Fast release executes zero red-zone stores.
+namespace n_8209BD50 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  if (!katamari::KOn(kMatMul)) [[unlikely]] return false;
+  const uint32_t dst = ctx.r3.u32, m1_va = ctx.r4.u32, m2_va = ctx.r5.u32, sp = ctx.r1.u32;
+  if ((dst & 0xFu) || (sp & 0xFu)) [[unlikely]] return false;
+  if (!detail::Straight(dst, 64u) || !detail::Straight(m1_va, 64u) || !detail::Straight(m2_va, 64u) ||
+      !detail::Straight(sp - 128u, 128u))
+    [[unlikely]] return false;
+  const uint32_t red = sp - 128u;
+  if (uint32_t(red + 127u - dst) < 64u + 127u || uint32_t(red + 127u - m1_va) < 64u + 127u ||
+      uint32_t(red + 127u - m2_va) < 64u + 127u)
+    [[unlikely]] return false;
+  s.Hand(kMatMul, 64);
+  const uint8_t* p1 = ::banjo::hot::Raw(base, m1_va);
+  const uint8_t* p2 = ::banjo::hot::Raw(base, m2_va);
+#if !defined(BANJO_HOT_GUARD_FORMS) || BANJO_HOT_GUARD_FORMS
+  // Guard forms check every written region recorded by o_sub_8209BD50, including the [sp-128, sp) scratch buffer.
+  // Release builds (BANJO_HOT_GUARD_FORMS=0) omit these dead red-zone stores.
+  if (!s.Note(red, 128u)) [[unlikely]] return true;
+  uint8_t* rz = ::banjo::hot::Raw(base, red);
+  std::memcpy(rz, p2, 64);
+  std::memcpy(rz + 64, p1, 64);
+#else
+  (void)red;
+#endif
+  using katamari::Dp;
+  using katamari::LoadV;
+  using katamari::StoreV;
+  // Transpose columns of m2 (same register/pair order as sub_8209BD50).
+  simde__m128i v11 = LoadV(p2 + 0);
+  const simde__m128i v8 = LoadV(p2 + 16);
+  simde__m128i v0 = LoadV(p2 + 32);
+  const simde__m128i v9 = LoadV(p2 + 48);
+  const simde__m128i v13 = simde_mm_unpackhi_epi32(v0, v11);
+  v11 = simde_mm_unpacklo_epi32(v0, v11);
+  simde__m128i v12 = simde_mm_unpackhi_epi32(v9, v8);
+  const simde__m128i v7 = simde_mm_unpacklo_epi32(v9, v8);
+  const simde__m128i c0 = simde_mm_unpackhi_epi32(v12, v13);
+  const simde__m128i c1 = simde_mm_unpacklo_epi32(v12, v13);
+  const simde__m128i c2 = simde_mm_unpackhi_epi32(v7, v11);
+  const simde__m128i c3 = simde_mm_unpacklo_epi32(v7, v11);
+  const simde__m128i r0 = LoadV(p1 + 0);
+  const simde__m128i r1 = LoadV(p1 + 16);
+  const simde__m128i r2 = LoadV(p1 + 32);
+  const simde__m128i r3 = LoadV(p1 + 48);
+  ctx.fpscr.enableFlushMode();
+  auto mul_row = [&](simde__m128i row) {
+    const simde__m128i p0 = Dp(row, c0);
+    const simde__m128i p2 = Dp(row, c2);
+    const simde__m128i p3 = Dp(row, c3);
+    const simde__m128i p1c = Dp(row, c1);
+    return simde_mm_unpackhi_epi32(simde_mm_unpackhi_epi32(p3, p1c), simde_mm_unpackhi_epi32(p2, p0));
+  };
+  const simde__m128i out0 = mul_row(r0);
+  const simde__m128i out1 = mul_row(r1);
+  const simde__m128i out2 = mul_row(r2);
+  const simde__m128i out3 = mul_row(r3);
+  if (!s.Note(dst, 64u)) [[unlikely]] return true;
+  ::banjo::hot::Card(base, dst, 64u);
+  uint8_t* d = ::banjo::hot::Raw(base, dst);
+  StoreV(d + 0, out0);
+  StoreV(d + 16, out1);
+  StoreV(d + 32, out2);
+  StoreV(d + 48, out3);
+  return true;
+}
+
+}  // namespace n_8209BD50
+
+// itc-nx: XNA Math XMVector4Transform (sub_820AB560: r3 = dst, r4 = mat, r5 = vec).
+namespace n_820AB560 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  if (!katamari::KOn(kTransform)) [[unlikely]] return false;
+  const uint32_t dst = ctx.r3.u32, mat_va = ctx.r4.u32, vec_va = ctx.r5.u32, sp = ctx.r1.u32;
+  if ((dst & 0xFu) || (vec_va & 0xFu) || (sp & 0xFu)) [[unlikely]] return false;
+  if (!detail::Straight(dst, 16u) || !detail::Straight(mat_va, 64u) || !detail::Straight(vec_va, 16u) ||
+      !detail::Straight(sp - 64u, 64u))
+    [[unlikely]] return false;
+  const uint32_t red = sp - 64u;
+  if (uint32_t(red + 63u - dst) < 16u + 63u || uint32_t(red + 63u - mat_va) < 64u + 63u ||
+      uint32_t(red + 63u - vec_va) < 16u + 63u)
+    [[unlikely]] return false;
+  s.Hand(kTransform, 16);
+  const uint8_t* pm = ::banjo::hot::Raw(base, mat_va);
+  const uint8_t* pv = ::banjo::hot::Raw(base, vec_va);
+#if !defined(BANJO_HOT_GUARD_FORMS) || BANJO_HOT_GUARD_FORMS
+  // Guard forms check every written region recorded by o_sub_820AB560, including the [sp-64, sp) scratch buffer.
+  // Release builds (BANJO_HOT_GUARD_FORMS=0) omit these dead red-zone stores.
+  if (!s.Note(red, 64u)) [[unlikely]] return true;
+  std::memcpy(::banjo::hot::Raw(base, red), pm, 64);
+#else
+  (void)red;
+#endif
+  using katamari::Dp;
+  using katamari::LoadV;
+  using katamari::StoreV;
+  const simde__m128i v0 = LoadV(pv);
+  const simde__m128i m2 = LoadV(pm + 32);
+  const simde__m128i m0 = LoadV(pm + 0);
+  const simde__m128i m3 = LoadV(pm + 48);
+  const simde__m128i m1 = LoadV(pm + 16);
+  const simde__m128i v13 = simde_mm_unpackhi_epi32(m2, m0);
+  const simde__m128i v11 = simde_mm_unpacklo_epi32(m2, m0);
+  const simde__m128i v12 = simde_mm_unpackhi_epi32(m3, m1);
+  const simde__m128i v10 = simde_mm_unpacklo_epi32(m3, m1);
+  const simde__m128i c0 = simde_mm_unpackhi_epi32(v12, v13);
+  const simde__m128i c1 = simde_mm_unpacklo_epi32(v12, v13);
+  const simde__m128i c2 = simde_mm_unpackhi_epi32(v10, v11);
+  const simde__m128i c3 = simde_mm_unpacklo_epi32(v10, v11);
+  ctx.fpscr.enableFlushMode();
+  const simde__m128i d0 = Dp(v0, c0);
+  const simde__m128i d1 = Dp(v0, c1);
+  const simde__m128i d2 = Dp(v0, c2);
+  const simde__m128i d3 = Dp(v0, c3);
+  const simde__m128i out = simde_mm_unpackhi_epi32(simde_mm_unpackhi_epi32(d3, d1), simde_mm_unpackhi_epi32(d2, d0));
+  if (!s.Note(dst, 16u)) [[unlikely]] return true;
+  ::banjo::hot::Card(base, dst, 16u);
+  StoreV(::banjo::hot::Raw(base, dst), out);
+  return true;
+}
+
+}  // namespace n_820AB560
 }  // namespace banjo::hand

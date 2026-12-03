@@ -42,7 +42,7 @@ inline const char* const kMenuLanguageKeys[kMenuLanguages] = {
 inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     {  // English
         "Settings", "Achievements", "P%d Controls",
-        "Language", "Framerate cap", "Fixed handheld resolution", "Fixed docked resolution", "Rumble", "SMAA", "MSAA",
+        "Language", "Framerate cap", "Fixed handheld resolution", "Fixed docked resolution", "Rumble", "FXAA", "MSAA",
         "4-core mode", "Xbox button layout", "Joy-Con sideways", "Joy-Con sideways stick", "Menu buttons",
         "Menu colour", "Menu font",
         "Background opacity",
@@ -89,7 +89,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // French
         "Paramètres", "Succès", "Commandes J%d",
-        "Langue", "Limite d'images/s", "Résolution portable fixe", "Résolution TV fixe", "Vibrations", "SMAA", "MSAA",
+        "Langue", "Limite d'images/s", "Résolution portable fixe", "Résolution TV fixe", "Vibrations", "FXAA", "MSAA",
         "Mode 4 cœurs", "Disposition Xbox", "Joy-Con à l'horizontale", "Stick Joy-Con à l'horizontale",
         "Boutons du menu", "Couleur du menu", "Police du menu",
         "Opacité du fond",
@@ -140,7 +140,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // German
         "Einstellungen", "Erfolge", "Steuerung S%d",
-        "Sprache", "Bildratenlimit", "Feste Handheld-Auflösung", "Feste TV-Auflösung", "Vibration", "SMAA", "MSAA",
+        "Sprache", "Bildratenlimit", "Feste Handheld-Auflösung", "Feste TV-Auflösung", "Vibration", "FXAA", "MSAA",
         "4-Kern-Modus", "Xbox-Tastenbelegung", "Joy-Con quer", "Joy-Con-Stick quer", "Menütasten", "Menüfarbe",
         "Menüschrift",
         "Hintergrund-Deckkraft",
@@ -192,7 +192,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Italian
         "Impostazioni", "Obiettivi", "Comandi G%d",
-        "Lingua", "Limite fotogrammi", "Risoluzione portatile fissa", "Risoluzione TV fissa", "Vibrazione", "SMAA", "MSAA",
+        "Lingua", "Limite fotogrammi", "Risoluzione portatile fissa", "Risoluzione TV fissa", "Vibrazione", "FXAA", "MSAA",
         "Modalità 4 core", "Layout pulsanti Xbox", "Joy-Con orizzontale", "Levetta Joy-Con orizzontale",
         "Pulsanti menu", "Colore menu", "Carattere menu",
         "Opacità sfondo",
@@ -244,7 +244,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Spanish
         "Ajustes", "Logros", "Controles J%d",
-        "Idioma", "Límite de fotogramas", "Resolución portátil fija", "Resolución TV fija", "Vibración", "SMAA", "MSAA",
+        "Idioma", "Límite de fotogramas", "Resolución portátil fija", "Resolución TV fija", "Vibración", "FXAA", "MSAA",
         "Modo 4 núcleos", "Distribución Xbox", "Joy-Con en horizontal", "Stick del Joy-Con en horizontal",
         "Botones del menú", "Color del menú", "Fuente del menú",
         "Opacidad del fondo",
@@ -295,7 +295,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Polish
         "Ustawienia", "Osiągnięcia", "Sterowanie G%d",
-        "Język", "Limit klatek", "Stała rozdzielczość przenośna", "Stała rozdzielczość TV", "Wibracje", "SMAA", "MSAA",
+        "Język", "Limit klatek", "Stała rozdzielczość przenośna", "Stała rozdzielczość TV", "Wibracje", "FXAA", "MSAA",
         "Tryb 4 rdzeni", "Układ przycisków Xbox", "Joy-Con poziomo", "Gałka Joy-Con poziomo", "Przyciski menu",
         "Kolor menu", "Czcionka menu",
         "Krycie tła",
@@ -345,7 +345,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Russian
         "Настройки", "Достижения", "Управление И%d",
-        "Язык", "Ограничение кадров", "Фикс. разрешение (портативный)", "Фикс. разрешение (ТВ)", "Вибрация", "SMAA", "MSAA",
+        "Язык", "Ограничение кадров", "Фикс. разрешение (портативный)", "Фикс. разрешение (ТВ)", "Вибрация", "FXAA", "MSAA",
         "Режим 4 ядер", "Раскладка Xbox", "Joy-Con горизонтально", "Стик Joy-Con горизонтально", "Кнопки меню",
         "Цвет меню", "Шрифт меню",
         "Непрозрачность фона",
@@ -395,7 +395,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Portuguese
         "Configurações", "Conquistas", "Controles J%d",
-        "Idioma", "Limite de quadros", "Resolução portátil fixa", "Resolução TV fixa", "Vibração", "SMAA", "MSAA",
+        "Idioma", "Limite de quadros", "Resolução portátil fixa", "Resolução TV fixa", "Vibração", "FXAA", "MSAA",
         "Modo 4 núcleos", "Layout de botões Xbox", "Joy-Con na horizontal", "Analógico do Joy-Con na horizontal",
         "Botões do menu", "Cor do menu", "Fonte do menu",
         "Opacidade do fundo",
@@ -446,7 +446,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Japanese
         "設定", "実績", "P%d 操作",
-        "言語", "フレームレート上限", "携帯モード固定解像度", "TVモード固定解像度", "振動", "SMAA", "MSAA", "4コアモード",
+        "言語", "フレームレート上限", "携帯モード固定解像度", "TVモード固定解像度", "振動", "FXAA", "MSAA", "4コアモード",
         "Xboxボタン配置", "Joy-Con横持ち", "Joy-Con横持ちスティック", "メニューボタン", "メニューの色",
         "メニューのフォント",
         "背景の不透明度",
@@ -489,7 +489,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Korean
         "설정", "도전 과제", "P%d 조작",
-        "언어", "프레임 제한", "휴대 모드 고정 해상도", "TV 모드 고정 해상도", "진동", "SMAA", "MSAA", "4코어 모드",
+        "언어", "프레임 제한", "휴대 모드 고정 해상도", "TV 모드 고정 해상도", "진동", "FXAA", "MSAA", "4코어 모드",
         "Xbox 버튼 배치", "Joy-Con 가로", "Joy-Con 가로 스틱", "메뉴 버튼", "메뉴 색상", "메뉴 글꼴",
         "배경 불투명도",
         "게임 언어. '시스템'은 본체 언어를 따릅니다. 게임에 없는 언어는 영어로 표시됩니다.",
@@ -532,7 +532,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Chinese (Simplified)
         "设置", "成就", "P%d 操作",
-        "语言", "帧率上限", "掌机模式固定分辨率", "电视模式固定分辨率", "震动", "SMAA", "MSAA", "四核模式", "Xbox 按键布局",
+        "语言", "帧率上限", "掌机模式固定分辨率", "电视模式固定分辨率", "震动", "FXAA", "MSAA", "四核模式", "Xbox 按键布局",
         "Joy-Con 横握", "Joy-Con 横握摇杆", "菜单按键", "菜单颜色", "菜单字体",
         "背景不透明度",
         "游戏语言。“系统”跟随主机语言；游戏没有的语言会显示为英语。",
@@ -572,7 +572,7 @@ inline const char* const kMenuTextTable[kMenuLanguages][kMenuTextCount] = {
     },
     {  // Chinese (Traditional)
         "設定", "成就", "P%d 操作",
-        "語言", "影格率上限", "掌上模式固定解析度", "電視模式固定解析度", "震動", "SMAA", "MSAA", "四核心模式",
+        "語言", "影格率上限", "掌上模式固定解析度", "電視模式固定解析度", "震動", "FXAA", "MSAA", "四核心模式",
         "Xbox 按鍵配置", "Joy-Con 橫握", "Joy-Con 橫握搖桿", "選單按鍵", "選單顏色", "選單字型",
         "背景不透明度",
         "遊戲語言。「系統」會跟隨主機語言；遊戲沒有的語言會以英文顯示。",

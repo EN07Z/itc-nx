@@ -284,6 +284,7 @@ function(renut_gpu_setup TARGET)
         ${RENUT_GPU_DIR}/render/pipeline.cpp
         ${RENUT_GPU_DIR}/render/shader_library.cpp
         ${RENUT_GPU_DIR}/render/smaa.cpp  # banjo-nx (2026-10-21)
+        ${RENUT_GPU_DIR}/render/fxaa.cpp  # itc-nx: single-pass FXAA 3.11 over 8-bit composite
         ${RENUT_GPU_DIR}/render/ui_scale.cpp  # banjo-nx (2026-10-21, internal resolution)
         ${RENUT_GPU_DIR}/render/surfaces.cpp
         ${RENUT_GPU_DIR}/render/texture_layout.cpp
@@ -324,6 +325,7 @@ function(renut_gpu_setup TARGET)
     renut_host_shader(${TARGET} smaa_weights_high_ps ps_6_0)
     renut_host_shader(${TARGET} smaa_blend_ps ps_6_0)
     renut_host_shader(${TARGET} smaa_edge_ref_ps ps_6_0)
+    renut_host_shader(${TARGET} fxaa_ps ps_6_0)
     # banjo-nx (2026-10-21, internal resolution): the 3D image scaled to the display's resolution (render/ui_scale.cpp).
     renut_host_shader(${TARGET} ui_upscale_ps ps_6_0)
     renut_host_shader(${TARGET} ui_upscale_bicubic_ps ps_6_0)

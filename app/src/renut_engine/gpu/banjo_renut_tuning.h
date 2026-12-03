@@ -390,6 +390,7 @@ bool ProgressiveSubmitOn();  // port 164 (banjo_deko3d_progressive_submit)
 // banjo_renut_smaa (2026-10-21): SMAA on the final composite (render/smaa.cpp); false in the off half of the in-run A/B
 // (target 19). Its preset (1 medium, 2 high), luma threshold and the composite's pixel shaders (hex, comma separated).
 bool SmaaOn();
+bool FxaaOn();  // single-pass FXAA 3.11 on opaque 8-bit composite instead of 3-pass SMAA
 int SmaaQuality();
 double SmaaThreshold();
 std::string SmaaAfterPsList();
@@ -448,6 +449,7 @@ bool Deko3DFastFirstCompileOn();  // banjo_deko3d_fast_first_compile (port 56, f
 bool Deko3DAsyncCacheReadsOn();  // banjo_deko3d_async_cache_reads (2026-10-23)
 void CountDrawnResolve();
 void CountSmaa();  // banjo_renut_smaa: a frame done
+void CountFxaa();  // single-pass FXAA: a frame done
 // banjo-nx (2026-10-21, internal resolution, NOT exact): the 3D image's heights by mode, the display's when docked, the
 // upscale's filter (0 bilinear, 1 bicubic), and a composite scaled up for the HUD (or drawn at the display's size).
 int32_t RenderHeightHandheld();

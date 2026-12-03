@@ -32,6 +32,26 @@ fp_copy_forwarding = true
 div_inline = true
 fp_moves_modeless = true
 
-# Deliberately not set yet: non_volatile_as_local / non_argument_as_local / elide_lr_stores (each needs this game's
-# own audit: tools/read_before_write.py, tools/non_argument_audit.py, and for the keep lists real addresses) and
-# non_volatile_as_local_keep. Turn them on only with evidence, one at a time.
+# Audited on ITC (tools/read_before_write.py + tools/non_argument_audit.py):
+# - 0x825AC4B0 (setjmp) & 0x825AC390 (longjmp) enable safe local register save/restore across longjmp exits.
+# - non_volatile_as_local_keep = ["v64-v127"]: WMV/codec helpers (0x82570F78..0x825EBA30) read v64-v72 in ctx, and
+#   0x825F7048/0x825F7390 save/restore v32-v127 in ctx.
+# - non_argument_as_local_keep: 0x825A9934 (_alloca_probe, frame size in r12 across 13 callers) and
+#   0x825F7048/0x825F7390 (VMX save/restore of v32-v63).
+# - elide_lr_stores: 0 post-call ctx.lr reads across all 16,418 functions (sub_825B8930 sets mtlr before blrl).
+setjmp_address = 0x825AC4B0
+longjmp_address = 0x825AC390
+non_volatile_as_local = true
+non_volatile_as_local_keep = ["v64-v127"]
+elide_lr_stores = true
+non_argument_as_local = true
+non_argument_as_local_keep = [
+  0x825A9934,
+  0x825F7048,
+  0x825F7390,
+]
+
+[functions]
+"0x825AC4B0" = { share_registers = true }  # setjmp: mfcr reads cr1-cr7
+"0x825B8AF4" = { share_registers = true }  # inline SEH data word (0x825B8B20) after blr of sub_825B8A50
+
