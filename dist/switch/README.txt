@@ -25,10 +25,10 @@ renut.toml. A toml under any other name does nothing and gives no log, so to use
 renut.toml.
 
 In configs/:
-renut.toml        the built-in settings with logs and diagnostics on: Renut on deko3d, 720p handheld (540-720p
-                  dynamic) and 1080p docked default (1920x1080 display/HUD, 972-1080p dynamic starting at 1080p), FXAA
-                  (banjo_renut_fxaa = true, composite 60025B9099AE93EA), every exact enhancement on, the items measured
-                  SLOWER ON THE CONSOLE off.
+renut.toml        the built-in settings with logs and diagnostics on: Renut on deko3d, 720p fixed handheld
+                  (banjo_renut_dynamic_resolution_handheld = false; 648-720p if enabled) and 1080p docked default
+                  (1920x1080 display/HUD, 972-1080p dynamic starting at 1080p), FXAA (banjo_renut_fxaa = true, composite
+                  60025B9099AE93EA), every exact enhancement on, the items measured SLOWER ON THE CONSOLE off.
 renut_play.toml   the same with the render-thread diagnostics off (for playing).
 renut_ab.toml     the same with an in-run A/B list, 30 s halves, target 1 (banjo_renut_precise_barriers) as a
                   do-nothing control. Stand still in one place for 10+ minutes; the log's "[renut A/B]" lines give each target.

@@ -153,10 +153,8 @@ void DrawFullscreenPass(plume::RenderCommandList *cmd, VideoState &s, plume::Ren
 
 }  // namespace
 
-bool FxaaAfterOpaquePs(uint64_t ps_hash, uint32_t blend0, const HostSurface *color0) {
-  if (!banjo::renut_gpu::FxaaOn() || !color0)
-    return false;
-  if (ps_hash != 0x5EFC669E5554DD09ull)
+bool FxaaTargetMatches(uint64_t ps_hash, uint32_t blend0, const HostSurface *color0) {
+  if (!color0 || ps_hash != 0x5EFC669E5554DD09ull)
     return false;
   if ((blend0 & 0x1FFF1FFFu) != 0x00010001u)
     return false;
@@ -164,6 +162,10 @@ bool FxaaAfterOpaquePs(uint64_t ps_hash, uint32_t blend0, const HostSurface *col
     return false;
   return color0->format == plume::RenderFormat::R8G8B8A8_UNORM ||
          color0->format == plume::RenderFormat::B8G8R8A8_UNORM;
+}
+
+bool FxaaAfterOpaquePs(uint64_t ps_hash, uint32_t blend0, const HostSurface *color0) {
+  return banjo::renut_gpu::FxaaOn() && FxaaTargetMatches(ps_hash, blend0, color0);
 }
 
 bool FxaaRunLocked(HostSurface *surface) {

@@ -18825,22 +18825,36 @@ bool DrawStateLockedInner(const u8 *device_state, const DrawCall &call, const Re
   // sasrt-nx (2026-11-08, port 52): a composite with more targets too (Sonic Transformed's 2414CA963766CE4E writes two):
   // SMAA and the HUD scale on its first.
   if (ps && targets.color_count >= 1 && !export_count &&
-      (DrawSummaryOf(*ps).composite || FxaaAfterOpaquePs(ps->hash, key.blend_control[0], targets.colors[0]))) {
-    const bool use_fxaa = FxaaAfterOpaquePs(ps->hash, key.blend_control[0], targets.colors[0]);
-    const bool do_smaa = !banjo::renut_gpu::FxaaOn() && DrawSummaryOf(*ps).composite && SmaaAfterPs(ps->hash);
+      (DrawSummaryOf(*ps).composite || FxaaTargetMatches(ps->hash, key.blend_control[0], targets.colors[0]))) {
+    const bool comp = DrawSummaryOf(*ps).composite;
+    const bool blit_target = FxaaTargetMatches(ps->hash, key.blend_control[0], targets.colors[0]);
+    const bool use_fxaa = banjo::renut_gpu::FxaaOn() && blit_target;
+    const bool do_smaa = !banjo::renut_gpu::FxaaOn() && comp && SmaaAfterPs(ps->hash);
     if (targets.colors[0]->handed && (do_smaa || use_fxaa))
       DepthHandOverBeforeBindLocked(targets.colors[0], nullptr, 0);
     const bool smaa = (do_smaa && SmaaRunLocked(targets.colors[0])) ||
                       (use_fxaa && FxaaRunLocked(targets.colors[0]));
     // ssasr-nx (2026-12-01, banjo_renut_smaa_also_after_ps): a menu's composite is SMAA's alone (not gameplay: no upscale).
-    const bool scaled = DrawSummaryOf(*ps).composite && !DrawSummaryOf(*ps).smaa_only &&
-                        UiScaleAfterCompositeLocked(targets.colors[0]);
+    // itc-nx: 60025B9099AE93EA finishes the 1024x576 HDR target before 5EFC669E5554DD09 copies it onto the 1280x720
+    // HUD target, so mark gameplay there and run UiScaleAfterCompositeLocked on the 1280x720 HUD target right after FXAA.
+    const bool subres_comp = comp && !DrawSummaryOf(*ps).smaa_only && targets.colors[0]->width < 1280;
+    if (subres_comp)
+      NoteCompositeLocked();
+    const bool scaled = ((comp && !DrawSummaryOf(*ps).smaa_only && !subres_comp) || blit_target) &&
+                        UiScaleAfterCompositeLocked(targets.colors[0], !blit_target);
     if (smaa || scaled) {
       g_bound.framebuffer = nullptr;
       g_bound.pipeline = nullptr;
       g_bound.layout = false;
       g_bound.viewport_set = false;
     }
+    const bool point_ring = !pushed && call.primitive == kPointList && s.point_sprite_gs && IsDeko3D() &&
+                            banjo::renut_gpu::PushConstantsOn() && PointFastStateOn();
+    const bool fast_usable = (pushed || point_ring) && persistent_sc && !comp && !scaled;
+    StoreFastStateLocked(call, vs, store_device_ps, store_depth_only, declaration, shader_strides,
+                         declaration_va != 0, targets, viewport, key, pipeline, texture_mask, nullptr,
+                         sc.alpha_test_func, geometry.per_instance, fast_usable);
+    return true;
   }
   // banjo-nx (2026-10-26, the record-time draw path): what the next draw's FastDrawLocked starts from; not after a draw
   // that leaves something the next one undoes (the skin mode, points, memexport) or that the fast path never draws.

@@ -19,7 +19,7 @@ namespace renut::gpu {
 // image at the internal resolution) and, when the surface is at another scale than the display's, scales its image into
 // its UI target (surfaces.h, UiSurfaceLocked) and redirects the rest of the frame there. True when it recorded the pass:
 // the caller binds its targets, pipeline, layout and viewport again.
-bool UiScaleAfterCompositeLocked(HostSurface *surface);
+bool UiScaleAfterCompositeLocked(HostSurface *surface, bool note_composite = true);
 
 // After that, the first draw of the frame that tests depth (or stencil) with the scene's depth target bound (the menus'
 // 3D icons on their item bars, drawn after the composite): fills the UI depth target at the display's resolution from

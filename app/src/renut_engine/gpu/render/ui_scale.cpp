@@ -251,8 +251,9 @@ HostSurface *UiDepthPassLocked(HostSurface *depth, bool begin, const plume::Rend
   return ui;
 }
 
-bool UiScaleAfterCompositeLocked(HostSurface *surface) {
-  NoteCompositeLocked();
+bool UiScaleAfterCompositeLocked(HostSurface *surface, bool note_composite) {
+  if (note_composite)
+    NoteCompositeLocked();
   VideoState &s = State();
   if (g_pass.failed || !surface || surface->depth || !surface->texture ||
       surface->samples != plume::RenderSampleCount::COUNT_1 || surface->scale == UiScale() || UiRedirectedLocked() ||

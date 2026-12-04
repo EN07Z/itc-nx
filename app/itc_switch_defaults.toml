@@ -28,12 +28,13 @@ kernel_handle_lookup_striped = true
 switch_thread_cores = "@8258DE50=0x4,@8245BE08=0x4,@8245BED0=0x4"
 switch_yield_spin = 64
 
-# Resolution: 720p handheld (with 540-720 DRS), 1080p docked default (1920x1080 display/HUD and 972-1080 DRS starting at 1080p).
+# Resolution: fixed 720p handheld (648-720p floor if DRS toggled on, since ITC renders 3D at 1024x576), 1080p docked default (1920x1080 display/HUD and 972-1080 DRS starting at 1080p).
 banjo_renut_display_height_docked = 1080
 banjo_renut_render_height_docked = 1080
+banjo_renut_dynamic_handheld_low = 648
 sasrt_dynamic_docked_start_top = true
-# Dynamic resolution target: slightly below 33.33 ms so handheld steps down before missing vblank.
-banjo_renut_dynamic_gpu_ms = 30.5
+# Dynamic resolution target: keep a 32.5 ms GPU budget for 30 fps (33.33 ms) so DRS neither downsteps needlessly nor locks low.
+banjo_renut_dynamic_gpu_ms = 32.5
 # Float constant layout (+0x700/+0x1700) verified clean over >1024 looks on PC and Switch.
 renut_delta_layout_guard = 0
 # Setter dirty tags verified 0 unmarked misses; check full device every 256th op instead of 32nd.
