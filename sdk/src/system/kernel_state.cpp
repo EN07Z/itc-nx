@@ -13,9 +13,13 @@
 #include <chrono>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
+#include <system_error>
 
 #include <fmt/format.h>
+#include <toml++/toml.hpp>
 #include <rex/assert.h>
 #include <rex/cvar.h>
 #include <rex/image_info.h>
@@ -338,6 +342,107 @@ std::vector<AchievementInfo> KernelState::loaded_achievements() const {
   return achievement_manager_.ListAchievements();
 }
 
+namespace {
+
+// Writes <user_data_root>/achievements/names.toml next to <TitleID>.toml for external launchers/stores (e.g.
+// PortZone), matching fnxf_xiii's format from default.xex's XDBF, skipping disk writes when already up to date.
+void WriteAchievementNamesFile(const std::filesystem::path& path, uint32_t title_id,
+                               const util::XdbfGameData& db) {
+  const auto entries = db.GetAchievements();
+  if (entries.empty()) {
+    return;
+  }
+
+  struct LangEntry {
+    XLanguage id;
+    const char* key;
+  };
+  static constexpr LangEntry kLanguages[] = {
+      {XLanguage::kEnglish, "english"},       {XLanguage::kJapanese, "japanese"},
+      {XLanguage::kGerman, "german"},         {XLanguage::kFrench, "french"},
+      {XLanguage::kSpanish, "spanish"},       {XLanguage::kItalian, "italian"},
+      {XLanguage::kKorean, "korean"},         {XLanguage::kTChinese, "tchinese"},
+      {XLanguage::kPortuguese, "portuguese"}, {XLanguage::kSChinese, "schinese"},
+      {XLanguage::kPolish, "polish"},         {XLanguage::kRussian, "russian"},
+  };
+
+  toml::table root;
+  root.insert("title_id", fmt::format("{:08X}", title_id));
+  toml::array list;
+  for (const auto& entry : entries) {
+    toml::table item;
+    item.insert("id", int64_t(uint16_t(entry.id)));
+    item.insert("gamerscore", int64_t(uint16_t(entry.gamerscore)));
+    item.insert("flags", int64_t(uint32_t(entry.flags)));
+    for (const LangEntry& lang : kLanguages) {
+      if (db.title(lang.id).empty()) {
+        continue;
+      }
+      item.insert(std::string("label_") + lang.key,
+                  db.GetStringTableEntry(lang.id, uint16_t(entry.label_id)));
+      item.insert(std::string("description_") + lang.key,
+                  db.GetStringTableEntry(lang.id, uint16_t(entry.description_id)));
+      item.insert(std::string("locked_") + lang.key,
+                  db.GetStringTableEntry(lang.id, uint16_t(entry.unachieved_id)));
+    }
+    list.push_back(std::move(item));
+  }
+  root.insert("achievements", std::move(list));
+
+  std::ostringstream text;
+  text << "# Title achievements metadata - written from default.xex at startup.\n\n"
+       << root << "\n";
+  const std::string desired = text.str();
+
+  {
+    std::ifstream in(path, std::ios::binary);
+    if (in) {
+      std::ostringstream existing;
+      existing << in.rdbuf();
+      if (!in.bad() && existing.str() == desired) {
+        return;
+      }
+    }
+  }
+
+  std::error_code ec;
+  if (!path.parent_path().empty()) {
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) {
+      REXSYS_WARN("[achievements] cannot create {}: {}", path.parent_path().string(), ec.message());
+      return;
+    }
+  }
+
+  std::filesystem::path tmp = path;
+  tmp += ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out) {
+      REXSYS_WARN("[achievements] cannot open {} for writing", tmp.string());
+      return;
+    }
+    out.write(desired.data(), static_cast<std::streamsize>(desired.size()));
+    out.flush();
+    if (!out.good()) {
+      REXSYS_WARN("[achievements] write failed for {}", tmp.string());
+      return;
+    }
+  }
+
+  std::filesystem::remove(path, ec);
+  ec.clear();
+  std::filesystem::rename(tmp, path, ec);
+  if (ec) {
+    REXSYS_WARN("[achievements] rename {} -> {} failed: {}", tmp.string(), path.string(),
+                ec.message());
+    return;
+  }
+  REXSYS_INFO("[achievements] wrote {} achievements to {}", entries.size(), path.string());
+}
+
+}  // namespace
+
 void KernelState::LoadAchievementsData() {
   std::vector<AchievementInfo> achievements;
 
@@ -366,9 +471,13 @@ void KernelState::LoadAchievementsData() {
   // Set up the unlock save path and restore persisted state.
   const auto user_root = emulator_->user_data_root();
   if (!user_root.empty()) {
-    achievement_manager_.SetUnlockSavePath(user_root / "achievements" /
+    const auto achievements_dir = user_root / "achievements";
+    achievement_manager_.SetUnlockSavePath(achievements_dir /
                                            fmt::format("{:08X}.toml", title_id()));
     achievement_manager_.LoadUnlockState();
+    if (db.is_valid()) {
+      WriteAchievementNamesFile(achievements_dir / "names.toml", title_id(), db);
+    }
   }
 }
 
