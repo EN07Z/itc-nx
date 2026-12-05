@@ -2,7 +2,7 @@
 
 <h1 align=center>Import Tuner Challenge: Nintendo Switch port</h1>
 
-<p align=center><b>itc-nx 0.6.0</b> · <a href="https://en07z.github.io/itc-nx-installer/">web installer</a> · <a href="https://github.com/EN07Z/itc-nx-installer">installer source</a></p>
+<p align=center><b>itc-nx 0.5.0</b> · <a href="https://en07z.github.io/itc-nx-installer/">web installer</a> · <a href="https://github.com/EN07Z/itc-nx-installer">installer source</a></p>
 
 An unofficial native port of the Xbox 360 game **Import Tuner Challenge** (*Shutokou Battle X*, Genki / Ubisoft, 2006),
 made by static recompilation with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and drawn by
