@@ -39,9 +39,9 @@ REXCVAR_DEFINE_BOOL(banjo_renut_dynamic_resolution_handheld, false, "Nuts&Bolts/
                     "GPU's time a frame is above banjo_renut_dynamic_gpu_ms, higher again when the next height would "
                     "fit. On deko3d from the next frame (the game menu's row); on the PC's back ends read at start, and "
                     "one end of the range must be 720 lines there");
-REXCVAR_DEFINE_BOOL(banjo_renut_dynamic_resolution_docked, true, "Nuts&Bolts/Graphics",
-                    "Dynamic resolution in docked mode (not pixel-identical while it acts; on by default, 972 to 1080 "
-                    "lines, the user's choice of 2026-11-22): the 3D image between banjo_renut_dynamic_docked_low and "
+REXCVAR_DEFINE_BOOL(banjo_renut_dynamic_resolution_docked, false, "Nuts&Bolts/Graphics",
+                    "Dynamic resolution in docked mode (not pixel-identical while it acts; off by default; 972 to 1080 "
+                    "lines when enabled): the 3D image between banjo_renut_dynamic_docked_low and "
                     "_high (in place of banjo_renut_render_height_docked, the fixed docked resolution), as "
                     "banjo_renut_dynamic_resolution_handheld does in handheld mode");
 REXCVAR_DEFINE_INT32(banjo_renut_dynamic_handheld_low, 540, "Nuts&Bolts/Graphics",

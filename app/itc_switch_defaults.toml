@@ -28,9 +28,11 @@ kernel_handle_lookup_striped = true
 switch_thread_cores = "@8258DE50=0x4,@8245BE08=0x4,@8245BED0=0x4"
 switch_yield_spin = 64
 
-# Resolution: fixed 720p handheld (648-720p floor if DRS toggled on, since ITC renders 3D at 1024x576), 1080p docked default (1920x1080 display/HUD and 972-1080 DRS starting at 1080p).
+# Resolution: fixed 720p handheld and 1080p docked by default (dynamic resolution off for both modes; 648-720p / 972-1080p if toggled on).
 banjo_renut_display_height_docked = 1080
 banjo_renut_render_height_docked = 1080
+banjo_renut_dynamic_resolution_handheld = false
+banjo_renut_dynamic_resolution_docked = false
 banjo_renut_dynamic_handheld_low = 648
 sasrt_dynamic_docked_start_top = true
 # Dynamic resolution target: keep a 32.5 ms GPU budget for 30 fps (33.33 ms) so DRS neither downsteps needlessly nor locks low.
