@@ -555,5 +555,8 @@ enum OcclusionAnswer : int {
 };
 int OcclusionLatest(u32 query, u32 &samples);
 bool RealOcclusionOn();
+// Port 550 (renut_edram_stencil): render thread, State().mutex held (no real occlusion queries hooked in itc-nx).
+inline void OcclusionExcludeBeginLocked() {}
+inline void OcclusionExcludeEndLocked() {}
 
 }  // namespace renut::gpu::native

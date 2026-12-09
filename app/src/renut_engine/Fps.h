@@ -29,7 +29,7 @@ public:
 class FPSManager {
 public:
     std::vector<std::unique_ptr<FPSCounter>> counters;
-    bool showFPS = true;
+    bool showFPS = false;
 
     FPSCounter* GetCreateCounter(const std::string& name) {
         for (auto& counter : counters) {

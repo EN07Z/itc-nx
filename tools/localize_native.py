@@ -695,6 +695,10 @@ def hand_entries(path=HAND):
                 # blur-nx (2026-11-16, the 15 ms batch): a native that calls guest functions (see calls_struct).
                 entry['calls'] = ['sub_' + c.upper() if re.fullmatch(r'[0-9A-Fa-f]{8}', c) else c
                                   for c in value.split(',') if c]
+            elif key == 'fast_in':
+                entry['fast_in'] = {x for x in value.split(',') if x}
+            elif key == 'fast_out':
+                entry['fast_out'] = {x for x in value.split(',') if x}
             else:
                 sys.exit(f'localize_native: hand.txt: {part!r} in the line of {name}')
         out[name] = entry
@@ -887,7 +891,10 @@ class Hooks:
 PURE_HOOK_FAMILIES = ('SetRenderStateHook', 'SetSamplerStateHook', 'GetRenderStateHook', 'GetSamplerStateHook',
                       'D3DDevice_SetTexture_hook', 'D3DDevice_SetStreamSource_hook', 'D3DDevice_SetIndices_hook',
                       'D3DDevice_SetVertexDeclaration_hook', 'D3DDevice_SetVertexShader_hook',
-                      'D3DDevice_SetPixelShader_hook', 'D3DDevice_SetViewport_hook', 'D3DDevice_SetScissorRect_hook')
+                      'D3DDevice_SetPixelShader_hook', 'D3DDevice_SetViewport_hook', 'D3DDevice_SetScissorRect_hook',
+                      'D3DDevice_SetVertexShaderConstantB_hook', 'D3DDevice_SetPixelShaderConstantB_hook',
+                      'D3DDevice_SetVertexShaderConstantI_hook', 'D3DDevice_SetPixelShaderConstantI_hook',
+                      'D3DDevice_SetVertexFetchConstant_hook')
 _PURE_HOOK_REACH = None
 
 
@@ -1735,6 +1742,17 @@ def localize(index, hooks, reach, root, what, opts, out_dir, quiet=False, hand=N
             # synchronisation or return) marks the page in time for Renut, which reads the cards only after one.
             flush = CARD_FLUSH if call_syncs(b) else ''
             return '{ ' + before + flush + 'f_%s(ctx, base, s); if (s.Stopped()) return;' % b + after + ' }'
+        if b in hand and 'fast_in' in hand[b] and not hand[b].get('inexact') and not hand[b].get('prefetch'):
+            e = hand[b]
+            f_in = e['fast_in']
+            f_out = e.get('fast_out', ())
+            f_before = ''.join(f'ctx.{r} = l_{r}; ' for r in my_written if r in f_in)
+            f_after = ''.join(f' l_{r} = ctx.{r};' for r in my_regs if r in f_out)
+            stats['calls_open'] += 1
+            return ('{ if (s.Open()) return; %s'
+                    'if (%s(ctx, base, s)) { if (s.Stopped()) return;%s } '
+                    'else { %s%s%s%s } }' % (f_before, native_call(e), f_after,
+                                             before, CARD_FLUSH, m.group(0), after))
         stats['calls_open'] += 1
         return '{ if (s.Open()) return; ' + before + CARD_FLUSH + m.group(0) + after + ' }'
 

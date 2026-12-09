@@ -6,6 +6,10 @@
 
 banjo_renut_dynamic_resolution_handheld = false
 banjo_renut_dynamic_resolution_docked = false
+banjo_renut_smaa = false
+msaa_level = 2
+input_xbox_layout = false
+banjo_show_fps = false
 
 log_level = "info"
 log_file_writer = true

@@ -14,7 +14,7 @@ SD card layout
 sdmc:/switch/itc-nx/itc-nx.nro                the program
 sdmc:/switch/itc-nx/renut.toml                settings, the only toml the NRO reads (see "The tomls")
 sdmc:/switch/itc-nx/deko3d_glsl.bin           translated game shaders (release build: beside the NRO)
-sdmc:/switch/itc-nx/deko3d_shaders_f77247.bin prebuilt DKSH shader cache for uam pressure passes (avoids in-play compiles)
+sdmc:/switch/itc-nx/deko3d_shaders.bin        prebuilt dictionary-compressed DKSH shader cache (avoids in-play compiles)
 sdmc:/switch/itc-nx/game_root/        the disc's files: default.xex, DATA/BUILD/TXR/BUILD.DAT, ...
                                       (extract your ISO; the ISO itself is not read)
 
@@ -27,8 +27,10 @@ renut.toml.
 In configs/:
 renut.toml        the built-in settings with logs and diagnostics on: Renut on deko3d, fixed 720p handheld and
                   fixed 1080p docked by default (dynamic resolution off for both modes; 648-720p / 972-1080p if
-                  enabled), FXAA (banjo_renut_fxaa = true, composite 60025B9099AE93EA), every exact enhancement on,
-                  the items measured SLOWER ON THE CONSOLE off.
+                  enabled), 2x MSAA (msaa_level = 2), FXAA off by default (banjo_renut_smaa = false,
+                  banjo_renut_fxaa = true, composite 60025B9099AE93EA), Switch button layout
+                  (input_xbox_layout = false), FPS overlay off (banjo_show_fps = false), every exact
+                  enhancement on, and the items measured SLOWER ON THE CONSOLE off.
 renut_play.toml   the same with the render-thread diagnostics off (for playing).
 renut_ab.toml     the same with an in-run A/B list, 30 s halves, target 1 (banjo_renut_precise_barriers) as a
                   do-nothing control. Stand still in one place for 10+ minutes; the log's "[renut A/B]" lines give each target.

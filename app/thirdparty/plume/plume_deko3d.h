@@ -59,11 +59,16 @@ namespace plume {
         // compiled in the background, background compiles done, stages that took their own variant afterwards.
         std::atomic<uint64_t> variantFallbacks{0}, variantBackground{0}, variantUpgrades{0};
         std::atomic<uint64_t> variantCacheReadsBackground{0};  // banjo-nx (2026-10-23): asyncCacheReads
+        std::atomic<uint64_t> compileRecheckHits{0};  // port 564 (compileRecheck): compiles read from the cache instead
+        // sasrt-nx (2026-12-03): binds of a pipeline still provisional (a stage on its generic variant) at a draw, and
+        // of those the ones whose variant was still being made (the draw drew with the generic variant).
+        std::atomic<uint64_t> provisionalBinds{0}, provisionalWaiting{0};
         // banjo-nx (2026-10-23): blocking compiles: those a drawing thread waited for (the game stopped) and the time
         // waited, those a background thread (prebuild) waited for; boost mode during them (compileWaitBoost): times
         // and time; the uam thread's rests between background compiles (backgroundCompileShare).
         std::atomic<uint64_t> compileWaits{0}, compileWaitNs{0}, compileBackgroundWaits{0}, backgroundRestNs{0};
         std::atomic<uint64_t> fastCompiles{0};  // port 56: the drawWaits compiles made with fastFirstCompile
+        std::atomic<uint64_t> discardClears{0};  // port 558: targets cleared by discardTexture (discardClears)
         std::atomic<uint64_t> compileBoosts{0}, compileBoostNs{0};
         std::atomic<uint64_t> imageBytes{0}, bufferBytes{0}, codeBytes{0}, commandBytes{0};
         std::atomic<uint64_t> descriptorWrites{0}, pipelineBinds{0}, stateBinds{0}, draws{0};
@@ -116,10 +121,13 @@ namespace plume {
     // calls name (buffers, textures, views, framebuffers, descriptor sets, query pools, pipelines): the renderer's
     // command stage plays what it holds first when such an object goes on the thread that records (a command naming it
     // may not be played yet). Null: none.
-    extern void (*g_deko3dBeforeDestroyHook)();
-    inline void Deko3DBeforeDestroy() {
+    // pgr4-nx (2026-12-05): the object's kind (1 buffer, 2 texture, 3 descriptor set, 4 query pool, 5 pipeline, 6 texture view,
+    // 7 compute pipeline, 8 framebuffer), for
+    // the stage's count of the drains each kind cost (the record worker's 10 s line).
+    extern void (*g_deko3dBeforeDestroyHook)(int kind);
+    inline void Deko3DBeforeDestroy(int kind) {
         if (g_deko3dBeforeDestroyHook)
-            g_deko3dBeforeDestroyHook();
+            g_deko3dBeforeDestroyHook(kind);
     }
 
     struct Deko3DBuffer : RenderBuffer {
@@ -214,7 +222,7 @@ namespace plume {
         // first write. Renut gives every texture slot a view, so this is the cache that serves it.
         mutable DkImageDescriptor sampledDescriptor{};
         mutable std::atomic<bool> sampledDescriptorReady{false};
-        ~Deko3DTextureView() { Deko3DBeforeDestroy(); }  // banjo-nx (2026-11-21)
+        ~Deko3DTextureView() { Deko3DBeforeDestroy(6); }  // banjo-nx (2026-11-21)
     };
 
     struct Deko3DSampler : RenderSampler {
@@ -458,7 +466,7 @@ namespace plume {
         const DkShader *shader = nullptr;
         bool valid = false;
         uint32_t uboMask = 0, ssboMask = 0;
-        ~Deko3DComputePipeline() { Deko3DBeforeDestroy(); }  // banjo-nx (2026-11-21)
+        ~Deko3DComputePipeline() { Deko3DBeforeDestroy(7); }  // banjo-nx (2026-11-21)
     };
 
     struct Deko3DCommandFence : RenderCommandFence {
@@ -482,7 +490,7 @@ namespace plume {
         bool srgb[8] = {};
         uint32_t getWidth() const override { return width; }
         uint32_t getHeight() const override { return height; }
-        ~Deko3DFramebuffer() { Deko3DBeforeDestroy(); }  // banjo-nx (2026-11-21)
+        ~Deko3DFramebuffer() { Deko3DBeforeDestroy(8); }  // banjo-nx (2026-11-21)
     };
 
     struct Deko3DQueryPool : RenderQueryPool {
@@ -876,6 +884,7 @@ namespace plume {
             // fetch-specialised pipelines, built on the prebuild thread while the draws use the generic one): no rest.
             bool urgent = false;
             bool background = false;  // asked by a thread that does not draw (Deko3DSetBackgroundThread): queued last
+            bool keyed = false;  // port 564: request.key is the variant's cache key (a blocking compile's, compileRecheck)
             Deko3DVariantRequest request;  // the text is made from it on the uam thread, one at a time
             std::string ownSource;
             std::vector<uint8_t> ownDksh;
@@ -1020,6 +1029,8 @@ namespace plume {
         // Queues the request once (false: a background thread's, and their cap reached). compileMutex not held.
         bool queueAsync(const Deko3DVariantRequest &request, bool background, bool cached = false);
         bool compile(DkStage stage, const std::string &source, std::vector<uint8_t> &dksh, std::string &log);
+        // Port 564: with its cache key (compileRecheck: the uam thread looks in the cache first and stores the result).
+        bool compile(DkStage stage, uint64_t key, const std::string &source, std::vector<uint8_t> &dksh, std::string &log);
         void finishAsync(CompileJob *job);
         // banjo-nx (2026-10-21): Deko3DRefreshPipeline's work; true while a stage still waits.
         bool refreshPipeline(Deko3DGraphicsPipeline *p, bool &changed);
@@ -1427,6 +1438,24 @@ namespace plume {
         // shader's full compile), stored in the cache as it is. Background compiles stay full. mk9-nx: the fight intros'
         // compile waits ~2.5x shorter, GPU 10.00 against 10.05 ms a frame (no difference to see).
         bool fastFirstCompile = false;
+        // Port 558 (watchdogs-nx, 2026-12-03; banjo_deko3d_uam_max_glsl_kb): a run-time compile of a GLSL text over this
+        // many KiB is refused (the draw gets no pipeline, as for a failed compile; said, the first 16 times) instead of run:
+        // uam took over 1.5 GB for Watch Dogs' 600 KiB generic vertex shader and the process ran out of memory. 0: no
+        // limit (the default; such shaders are better precompiled into the DKSH cache on the PC).
+        uint32_t uamMaxGlslKB = 0;
+        // Port 558 (banjo_deko3d_warp_scratch_kb): each warp's scratch (local) memory in KiB, fixed when the queue is made;
+        // a shader that needs more is not loaded (said). 128 (Fable 2's biggest needed 94 KiB); Watch Dogs' 3D vertex
+        // shaders needed up to ~151 KiB (256). Clamped to 32-1024.
+        uint32_t warpScratchKB = 128;
+        // Port 558 (banjo_deko3d_discard_clears): discardTexture (a new render target, no defined content) clears it,
+        // colour to 0 and depth to 1 with stencil 0xFF (decompressed), instead of leaving the memory it was given as it
+        // was: Watch Dogs' and Far Cry 4's menus showed a reused target's old tiles as stripes on the console.
+        bool discardClears = false;
+        // Port 564 (fnv-nx, CypherNoodle/FNV-NX at e9e53ce; banjo_deko3d_compile_recheck): a draw and the prebuild can
+        // queue the same cache miss before either result exists, and the one uam thread compiled it twice. Each compile
+        // a thread waits for is stored in the cache file by the uam thread as it finishes, and the next such job looks
+        // there first: the same DKSH, one compile. false: as before (the asking thread stores it).
+        bool compileRecheck = false;
         // banjo-nx (2026-10-19, GPU): barriers recorded one after another with no work between them are one barrier
         // (the strongest wait and every invalidation of them), emitted right before the next command that does GPU
         // work: the same ordering, one drain instead of several.

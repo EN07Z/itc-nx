@@ -37,11 +37,10 @@
 // handheld and players No1-No4 as separate controllers, single Joy-Cons held sideways and the controller applet
 // (L+R+ZR). Banjo's previous driver merged the handheld with No1 and went by letter.
 
-// Face buttons. By position (the default since 2026-10-07, the user's choice): as on the Xbox 360 pad the game was
-// made for, the bottom button (B on Switch controllers) acts as A, the right one (A) as B, the left one (Y) as X and
-// the top one (X) as Y. false = by letter (the Switch's A acts as A), as in other Switch games. It applies at once;
-// the settings menu reads it too (window_switch.cpp). input_p1_* ... input_p4_* below override single buttons.
-REXCVAR_DEFINE_BOOL(input_xbox_layout, true, "Input",
+// Face buttons. By position (on = bottom button B acts as A, right button A as B, etc.). false (default in itc-nx):
+// by letter (the Switch's A acts as A), as in other Switch games. It applies at once; the settings menu reads it too
+// (window_switch.cpp). input_p1_* ... input_p4_* below override single buttons.
+REXCVAR_DEFINE_BOOL(input_xbox_layout, false, "Input",
                     "Face buttons by position, as on an Xbox 360 pad (the bottom button, B, acts as A). "
                     "false = by letter: the Switch's A acts as A");
 

@@ -43,6 +43,7 @@ bool SsasrPresentComputeOn();
 #include "renut_engine/gpu/ultimate.h"  // ilomilo-nx (2026-11-25): IlomiloGsNoClipOn
 #include "renut_engine/gpu/banjo_renut_record.h"  // banjo-nx (package 28b): banjo_renut_record_worker
 #include "renut_engine/gpu/render/surfaces.h"  // banjo-nx (2026-10-28): NoteGpuFrameForDynamicResolution
+#include "renut_engine/gpu/render/textures.h"  // port 506: ReclaimUploadMemoryLocked
 #include <rex/frame_latency.h>  // banjo-nx (2026-10-20): the latency probe's "input -> GPU done"
 #include <rex/cvar.h>  // sa2-nx (2026-10-20): pacman_renut_double_buffer
 #if defined(PLUME_DEKO3D)
@@ -68,6 +69,7 @@ bool SsasrPresentComputeOn();
 #include "host_shaders/target_readback_cs.spirv.h"
 #include "host_shaders/texture_mip_ps.spirv.h"
 #include "host_shaders/resolve_copy_ps.spirv.h"
+#include "host_shaders/stencil_from_colour_ps.spirv.h"  // port 550
 #include "host_shaders/view_fp10_encode_ps.spirv.h"  // halo3-nx
 #include "host_shaders/view_fp10_encode_1x_ps.spirv.h"  // asura-nx
 #include "host_shaders/view_fp10_decode_ps.spirv.h"  // asura-nx
@@ -98,6 +100,7 @@ bool SsasrPresentComputeOn();
 #include "host_shaders/target_readback_cs.deko3d.h"
 #include "host_shaders/texture_mip_ps.deko3d.h"
 #include "host_shaders/resolve_copy_ps.deko3d.h"
+#include "host_shaders/stencil_from_colour_ps.deko3d.h"  // port 550
 #include "host_shaders/view_fp10_encode_ps.deko3d.h"  // halo3-nx
 #include "host_shaders/view_fp10_encode_1x_ps.deko3d.h"  // asura-nx
 #include "host_shaders/view_fp10_decode_ps.deko3d.h"  // asura-nx
@@ -129,6 +132,7 @@ bool SsasrPresentComputeOn();
 #include "host_shaders/target_readback_cs.dxil.h"
 #include "host_shaders/texture_mip_ps.dxil.h"
 #include "host_shaders/resolve_copy_ps.dxil.h"
+#include "host_shaders/stencil_from_colour_ps.dxil.h"  // port 550
 #include "host_shaders/view_fp10_encode_ps.dxil.h"  // halo3-nx
 #include "host_shaders/view_fp10_encode_1x_ps.dxil.h"  // asura-nx
 #include "host_shaders/view_fp10_decode_ps.dxil.h"  // asura-nx
@@ -148,6 +152,17 @@ bool SsasrPresentComputeOn();
 // there). A clean (dc cvac, plume Deko3DBuffer::unmap) can be repeated and run on two cores at once: the render thread
 // cleans that range itself instead of waiting for the thread to finish it (RingCleaner::Wait).
 // banjo-nx (2026-11-21, the next batch's item 5): banjo_renut_record.h StageCall.
+// Port 506 (dmc_devil-nx v1.0.1, 546fed5: its repeated createBuffer failures, GPU memory short).
+REXCVAR_DEFINE_BOOL(dmc_upload_ring_reclaim, true, "Banjo/Renut",
+                    "An upload chunk that could not be made: cold, parked and pooled textures released and deko3d's spare "
+                    "GPU memory given back, the chunk tried again, then smaller chunks (8 MB, 4 MB, the request). false: "
+                    "one try, the upload failing as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+REXCVAR_DEFINE_INT32(dmc_upload_ring_fail_inject, 0, "Banjo/Debug",
+                     "A test of dmc_upload_ring_reclaim: every this many new upload chunks, the full-size tries are "
+                     "refused as a driver short of memory would (0: off; a test run only)")
+    .range(0, 100000)
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(banjo_deko3d_stage_submit, true, "Banjo/Enhancements",
                     "deko3d command stage (banjo_deko3d_command_stage): the stage ends the frame's list, submits it "
                     "(once the ring cleaner has its ranges) and presents, in stream order: the render thread hands the "
@@ -181,6 +196,8 @@ REXCVAR_DEFINE_BOOL(pacman_renut_double_buffer, false, "PacMan/Renderer",
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
 namespace renut::gpu {
+
+bool PreshaderRcpWanted();  // port 532: render/draw.cpp (ssasr_gpu_preshader_rcp)
 
 // S4ep2-XBLA-nx (s4ep2_frame_capture): the texture each bindless slot was last given (render/draw.cpp reads a sampled
 // slot's image from it); kept only with the key on (a freed slot is cleared in DrainSlot).
@@ -364,7 +381,9 @@ void RequestRcpTableLocked(VideoState &s) {
   cmd->setComputePushConstants(0, push, 0, sizeof(push));
   cmd->dispatch(kRcpTableCount / 64, 1, 1);
   // ssasr-nx (2026-12-01, the second set): the significands' reciprocals and the model's test values (rcp_mantissa_cs).
-  if (s.rcp_mantissa_pipeline) {
+  // Port 532: only with ssasr_gpu_preshader_rcp on (off by default): the model is for it alone, and its readback is
+  // 32 MB at start. Off, the model is never ready and the second set never runs (as when the model failed).
+  if (s.rcp_mantissa_pipeline && PreshaderRcpWanted()) {
     s.rcp_mantissa_buffer =
         s.device->createBuffer(plume::RenderBufferDesc::ReadbackBuffer(uint64_t(kRcpMantissaWords) * 4));
     s.rcp_mantissa_set = s.rcp_mantissa_buffer ? detail::CreateTargetReadbackSet(s) : nullptr;
@@ -578,6 +597,9 @@ bool BuildPresentPipeline(VideoState &s) {
 bool BuildDepthResolvePipelines(VideoState &s) {
   // banjo-nx (2026-10-18): the colour resolves drawn on deko3d (DrawResolveCopy); optional.
   s.resolve_copy_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(resolve_copy_ps), "resolve_copy_ps");
+  // Port 550 (fnxf_xiii-2): a depth target's stencil from the colour over its EDRAM (renut_edram_stencil); optional.
+  s.stencil_from_colour_ps =
+      CreateHostShader(s.device.get(), RENUT_HOST_SHADER(stencil_from_colour_ps), "stencil_from_colour_ps");
   // halo3-nx (2026-11-03): one EDRAM view read through another (SyncColorViewLocked).
   s.view_fp10_encode_ps = CreateHostShader(s.device.get(), RENUT_HOST_SHADER(view_fp10_encode_ps), "view_fp10_encode_ps");
   // asura-nx: the other 32bpp EDRAM view pairs, only with asura_renut_view_sync_32bpp (draw.cpp).
@@ -1147,6 +1169,46 @@ void StageSubmitCall(const void *a) {
                                   args.signal ? signals : nullptr, args.signal ? 1 : 0, args.fence);
 }
 
+// pgr4-nx (2026-12-05, the user's 24 h render-thread task; banjo_deko3d_stage_kick_submit, A/B 253): an eager kick's list
+// (banjo_deko3d_eager_kicks: every list at its own kick) ended and submitted by the command stage, as the frame's last
+// list is (StageSubmitCall): the render thread drained the stage at each kick to end the list itself, waiting for the
+// worker to play what it had recorded (the 10 s report: ~630 ms of waits in ~840 drains, about 1.9 ms a frame of the
+// render thread, in WaitScope so not in its busy time, but on the frame's path). The call is recorded after the list's
+// last command and handed over with them (a chunk takes the list open when it is handed over: Publish), so the
+// worker ends the list once it has played all of it, after the ring cleaner has its ranges, and submits it; the render
+// thread goes on into the next list at once. No fence: with no latency trim (StageSubmitOn's condition) nothing reads
+// the kick fences. A submit the render thread makes itself drains the stage first (SubmitAndWaitLocked, the present),
+// so the queue is never used from both at once; WaitSlotLocked's wait for the frame's staged submit covers the kick
+// submits recorded before it.
+REXCVAR_DEFINE_BOOL(banjo_deko3d_stage_kick_submit, true, "Renut",
+                    "Renut's renderer (deko3d, with the command stage's submit on): an eager kick's command list is "
+                    "ended and submitted by the command stage after its last command, as the frame's last list is, "
+                    "instead of the render thread waiting for the stage to drain at each kick")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+// pgr4-nx (2026-12-05): the StageCall of the last kick handed to the stage (0: none since the last wait). The render
+// thread's own queue operations wait for it first (WaitStagedKicksLocked): a deko3d queue is one thread's at a time.
+// Without it the swap chain's acquire at the present ran on the render thread while the worker submitted the
+// frame's kick lists: a GPU fault in the menus once, and once nvservices itself went down (the console off the
+// network), both within the first hour of 472.
+uint64_t g_last_kick_call = 0;
+bool StageKickSubmitOn(VideoState &s) {
+  static const bool on = REXCVAR_GET(banjo_deko3d_stage_kick_submit);
+  return on && banjo::renut_gpu::g_ab_off_plain != 253 && StageSubmitOn(s);
+}
+struct StageKickArgs {
+  plume::RenderCommandQueue *queue;
+  plume::RenderCommandList *list;
+  uint64_t ticket;  // the ring cleaner's, for the ranges written up to the kick
+};
+void StageKickCall(const void *a) {
+  StageKickArgs args;
+  std::memcpy(&args, a, sizeof(args));
+  RingCleaner::Instance().Wait(args.ticket);
+  args.list->end();
+  const plume::RenderCommandList *lists[] = {args.list};
+  args.queue->executeCommandLists(lists, 1, nullptr, 0, nullptr, 0, nullptr);
+}
+
 // deadpool-nx (2026-11-17, its checkpoint 8c90b5ca): PublishAll.
 REXCVAR_DEFINE_BOOL(deadpool_publish_all_direct, true, "Banjo/Enhancements",
                     "deadpool-nx (exact): at a submit the upload ranges written since the last hand-off are cleaned by "
@@ -1176,6 +1238,13 @@ plume::RenderCommandList *SlotList(VideoState &s, uint32_t slot) {
 
 // banjo-nx (2026-11-21, item 5): video_internal.h.
 bool SubmitWasStaged(uint32_t slot) { return g_stage_submit[slot] != 0; }
+// pgr4-nx (2026-12-05): video_internal.h.
+void WaitStagedKicksLocked() {
+  if (g_last_kick_call) {
+    banjo::renut_gpu::record::WaitStageCall(g_last_kick_call);
+    g_last_kick_call = 0;
+  }
+}
 
 namespace {
 
@@ -1555,6 +1624,9 @@ bool Video::CreateHostDevice() {
     if (!s.uploads[i].Init(s.device.get(), i == 0 ? "upload ring 0" : "upload ring 1", UsesVulkanBindings(),
                            banjo::renut_gpu::UploadCached()))
       return false;
+    if (REXCVAR_GET(dmc_upload_ring_reclaim))  // port 506: render/textures.cpp ReclaimUploadMemoryLocked
+      s.uploads[i].SetReclaimCallback([] { ReclaimUploadMemoryLocked(); });
+    s.uploads[i].SetFailInject(uint32_t(std::max(REXCVAR_GET(dmc_upload_ring_fail_inject), 0)));  // port 506's test
     if (s.device->getCapabilities().queryPools)
       s.timestamps[i] = s.device->createQueryPool(2 * VideoState::kTimedLists);
   }
@@ -1751,6 +1823,26 @@ void Video::KickLocked() {
       return;
   }
   detail::EndListTiming(s, false);
+#if defined(PLUME_DEKO3D)
+  // pgr4-nx (2026-12-05, A/B 253): the eager kick's end and submit to the command stage (detail::StageKickCall).
+  if (eager && !s.pending_list && detail::StageKickSubmitOn(s)) {
+    plume::RenderCommandList *current = detail::SlotList(s, cur);
+    detail::StageKickArgs args{s.queue.get(), current, ticket};
+    detail::g_last_kick_call = banjo::renut_gpu::record::StageCall(&detail::StageKickCall, &args, sizeof(args));
+    banjo::renut_gpu::record::Hand();  // (its chunk goes out for 'current': the next commands are the next list's)
+    ++s.kick_lists_used[cur];
+    s.slot_list[cur] = next.get();
+    s.command_list = banjo::renut_gpu::record::Wrap(next.get());
+    s.command_list->begin();
+    s.list_draws = 0;
+    ++s.list_generation;
+    detail::BeginListTiming(s);
+    banjo::renut_gpu::NoteWorkloadSubmit();  // deadpool-nx (deadpool_switch_profiler_counters)
+    detail::FirstGpuWorkLocked(cur);
+    banjo::renut_gpu::CountKickSubmit(0);
+    return;
+  }
+#endif
   banjo::renut_gpu::record::Drain();
   plume::RenderCommandList *current = detail::SlotList(s, cur);
   current->end();

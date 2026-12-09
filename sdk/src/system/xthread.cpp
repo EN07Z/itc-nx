@@ -354,7 +354,16 @@ static uint8_t GetFakeCpuNumber(uint8_t proc_mask) {
 // thread 0 leaves the round-robin where it would have been, so no other thread's number changes.
 void XThread::SkipFakeCpuNumber() { (void)GetFakeCpuNumber(0); }
 
+#if REX_PLATFORM_SWITCH
+extern "C" void RexSwitchLockCurrentGuestThreadLayout(void);
+#endif
 void XThread::InitializeGuestObject() {
+#if REX_PLATFORM_SWITCH
+  static std::once_flag s_reg_lock_layout;
+  std::call_once(s_reg_lock_layout, [] {
+    RexSwitchRegisterLockGuestLayout(&RexSwitchLockCurrentGuestThreadLayout);
+  });
+#endif
   auto guest_thread = guest_object<X_KTHREAD>();
   uint32_t guest_ptr = guest_object();
 

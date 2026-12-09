@@ -956,9 +956,14 @@ const NamedValue* FindNamed(const std::vector<NamedValue>& table, const char* na
   }
   return nullptr;
 }
+std::atomic<void (*)(void)> g_lock_guest_layout{nullptr};
 }  // namespace
 
 extern "C" {
+
+void RexSwitchRegisterLockGuestLayout(void (*fn)(void)) {
+  g_lock_guest_layout.store(fn, std::memory_order_release);
+}
 
 // blur-nx (2026-11-13, #60): the calling thread is exempt from the yield backoff (MaybeYield reads it).
 thread_local bool g_rex_yield_backoff_exempt = false;
@@ -999,8 +1004,12 @@ int RexSwitchApplyNamedPriority(unsigned handle, const char* name) {
       if (pref < 0 || ((mask & (1u << pref)) == 0u)) {
         pref = __builtin_ctz(mask);
       }
-      if (R_SUCCEEDED(svcSetThreadCoreMask(handle, pref, mask)))
+      if (R_SUCCEEDED(svcSetThreadCoreMask(handle, pref, mask))) {
         g_named_applied.fetch_add(1, std::memory_order_relaxed);
+        if (handle == threadGetCurHandle()) {
+          if (auto fn = g_lock_guest_layout.load(std::memory_order_acquire)) fn();
+        }
+      }
     }
   }
   if (const NamedValue* p = FindNamed(g_named_priority, name)) {

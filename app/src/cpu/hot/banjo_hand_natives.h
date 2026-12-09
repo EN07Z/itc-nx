@@ -2869,6 +2869,10 @@ template <class S>
 namespace itc::cpu {
 extern std::atomic<uint8_t> g_ring_alloc_state;
 uint8_t InitRingAllocState();
+extern std::atomic<uint8_t> g_nrv2e_state;
+uint8_t InitNrv2eState();
+extern std::atomic<uint8_t> g_struct_init_state;
+uint8_t InitStructInitState();
 }  // namespace itc::cpu
 
 namespace banjo::hand {
@@ -2880,7 +2884,6 @@ template <class S>
   if (st == 0) [[unlikely]] st = ::itc::cpu::InitRingAllocState();
   if (st != 2) [[unlikely]] return false;
   const uint32_t obj = ctx.r3.u32;
-  const uint32_t sp = ctx.r1.u32;
   if (!detail::Straight(obj, 48u)) [[unlikely]] return false;
   uint8_t* const p = ::banjo::hot::Raw(base, obj);
   const uint32_t cap = katamari::LoadW(p + 8);
@@ -2888,11 +2891,19 @@ template <class S>
   const uint32_t count = ctx.r4.u32;
   const uint32_t next_used = used + count;
   if (next_used >= cap) [[unlikely]] return false;
+#if !defined(BANJO_HOT_GUARD_FORMS) || BANJO_HOT_GUARD_FORMS
+  const uint32_t sp = ctx.r1.u32;
   if (!detail::Straight(sp - 8u, 4u) || !detail::Straight(sp - 96u, 4u)) [[unlikely]] return false;
+#endif
   const uint32_t ptr = katamari::LoadW(p + 44);
-  if (!s.Note(sp - 8u, 4u) || !s.Note(sp - 96u, 4u) || !s.Note(obj + 12u, 4u) || !s.Note(obj + 44u, 4u)) [[unlikely]] return true;
+#if !defined(BANJO_HOT_GUARD_FORMS) || BANJO_HOT_GUARD_FORMS
+  if (!s.Note(sp - 8u, 4u) || !s.Note(sp - 96u, 4u)) [[unlikely]] return true;
+#endif
+  if (!s.Note(obj + 12u, 4u) || !s.Note(obj + 44u, 4u)) [[unlikely]] return true;
+#if !defined(BANJO_HOT_GUARD_FORMS) || BANJO_HOT_GUARD_FORMS
   katamari::StoreW(::banjo::hot::Raw(base, sp - 8u), static_cast<uint32_t>(ctx.lr));
   katamari::StoreW(::banjo::hot::Raw(base, sp - 96u), sp);
+#endif
   ::banjo::hot::Card(base, obj + 12u, 36u);
   katamari::StoreW(p + 12, next_used);
   katamari::StoreW(p + 44, uint32_t(ptr + (count << 4)));
@@ -3052,4 +3063,216 @@ template <class S>
 }
 
 }  // namespace n_820AB560
+
+namespace n_822947F8 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  uint8_t st = ::itc::cpu::g_nrv2e_state.load(std::memory_order_relaxed);
+  if (st == 0) [[unlikely]] st = ::itc::cpu::InitNrv2eState();
+  if (st != 2) [[unlikely]] return false;
+
+  const uint32_t src_va = ctx.r3.u32;
+  const uint32_t src_len = ctx.r4.u32;
+  const uint32_t dst_va = ctx.r5.u32;
+  const uint32_t out_len_va = ctx.r6.u32;
+  if (src_len < 4u || src_len > 0x04000000u) [[unlikely]] return false;
+  if (!detail::Straight(src_va, src_len + 4u) || !detail::Straight(out_len_va, 4u)) [[unlikely]] return false;
+
+  uint32_t dst_safe = 0;
+  for (uint32_t probe : {0x02000000u, 0x00800000u, 0x00200000u, 0x00040000u, 0x00010000u, 0x00001000u}) {
+    if (detail::Straight(dst_va, probe)) {
+      dst_safe = probe;
+      break;
+    }
+  }
+  if (dst_safe == 0u) [[unlikely]] return false;
+
+  constexpr bool kIsFast = std::is_same_v<S, ::banjo::hot::Fast> || std::is_same_v<S, ::banjo::hot::Counting>;
+  const uint8_t* const src = ::banjo::hot::Raw(base, src_va);
+  uint8_t* const dst = ::banjo::hot::Raw(base, dst_va);
+
+  uint32_t bb = 0u;
+  uint32_t bc = 0u;
+  uint32_t ip = 0u;
+  uint32_t op = 0u;
+  uint32_t last_off = 1u;
+
+  auto load_src_u8 = [&](uint32_t off) -> uint8_t {
+    if (off < src_len + 4u) [[likely]] return src[off];
+    return REX_LOAD_U8(src_va + off);
+  };
+  auto getbit = [&]() -> uint32_t {
+    if (bc == 0u) [[unlikely]] {
+      uint32_t w;
+      if (ip <= src_len) [[likely]] {
+        std::memcpy(&w, src + ip, 4);
+      } else {
+        w = uint32_t(REX_LOAD_U8(src_va + ip)) | (uint32_t(REX_LOAD_U8(src_va + ip + 1u)) << 8) |
+            (uint32_t(REX_LOAD_U8(src_va + ip + 2u)) << 16) | (uint32_t(REX_LOAD_U8(src_va + ip + 3u)) << 24);
+      }
+      ip += 4u;
+      bb = w;
+      bc = 31u;
+      return bb >> 31;
+    }
+    --bc;
+    return (bb >> bc) & 1u;
+  };
+  auto emit_u8 = [&](uint8_t v) -> bool {
+    if (op >= dst_safe) [[unlikely]] {
+      if (detail::Straight(dst_va, op + 4096u)) {
+        dst_safe = op + 4096u;
+      } else {
+        if constexpr (!kIsFast) {
+          if (!s.Note(dst_va + op, 1u)) return false;
+        }
+        REX_STORE_U8(dst_va + op, v);
+        REX_CARD(dst_va + op);
+        ++op;
+        return true;
+      }
+    }
+    if constexpr (!kIsFast) {
+      if (!s.Note(dst_va + op, 1u)) [[unlikely]] return false;
+      ::banjo::hot::Card(base, dst_va + op, 1u);
+    }
+    dst[op++] = v;
+    return true;
+  };
+  auto load_dst_u8 = [&](uint32_t off_from_cur) -> uint8_t {
+    if (off_from_cur <= op && (op - off_from_cur) < dst_safe) [[likely]] return dst[op - off_from_cur];
+    return REX_LOAD_U8(dst_va + op - off_from_cur);
+  };
+
+  for (;;) {
+    while (getbit()) {
+      const uint8_t lit = load_src_u8(ip++);
+      if (!emit_u8(lit)) [[unlikely]] return true;
+    }
+    uint32_t m_off = 1u;
+    do {
+      m_off = (m_off << 1) + getbit();
+    } while (getbit() == 0u);
+    if (m_off != 2u) {
+      const uint32_t hi = (m_off - 3u) << 8;
+      const uint8_t lo = load_src_u8(ip++);
+      const uint32_t val = hi + lo;
+      if (val == 0xFFFFFFFFu) break;
+      last_off = val + 1u;
+    }
+    uint32_t m_len = getbit();
+    m_len = (m_len << 1) + getbit();
+    if (m_len == 0u) {
+      uint32_t l = 1u;
+      do {
+        l = (l << 1) + getbit();
+      } while (getbit() == 0u);
+      m_len = l + 2u;
+    }
+    m_len += (last_off > 3328u) ? 1u : 0u;
+    const uint32_t copy_len = m_len + 1u;
+
+    if constexpr (kIsFast) {
+      if (last_off <= op && op + copy_len <= dst_safe) [[likely]] {
+        if (last_off == 1u) {
+          std::memset(dst + op, dst[op - 1u], copy_len);
+          op += copy_len;
+        } else if (last_off >= copy_len) {
+          std::memcpy(dst + op, dst + op - last_off, copy_len);
+          op += copy_len;
+        } else {
+          for (uint32_t k = 0; k < copy_len; ++k) {
+            dst[op] = dst[op - last_off];
+            ++op;
+          }
+        }
+        continue;
+      }
+    }
+    for (uint32_t k = 0; k < copy_len; ++k) {
+      const uint8_t b = load_dst_u8(last_off);
+      if (!emit_u8(b)) [[unlikely]] return true;
+    }
+  }
+
+  if constexpr (kIsFast) {
+    if (op > 0u) ::banjo::hot::Card(base, dst_va, op <= dst_safe ? op : dst_safe);
+  } else {
+    if (!s.Note(out_len_va, 4u)) [[unlikely]] return true;
+  }
+  ::banjo::hot::Card(base, out_len_va, 4u);
+  katamari::StoreW(::banjo::hot::Raw(base, out_len_va), op);
+  if (ip == src_len) {
+    ctx.r3.s64 = 0;
+  } else if (ip < src_len) {
+    ctx.r3.u64 = 0xFFFFFFFCull - 201ull;
+  } else {
+    ctx.r3.s64 = -201;
+  }
+  return true;
+}
+
+}  // namespace n_822947F8
+
+namespace n_821298C0 {
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  uint8_t st = ::itc::cpu::g_struct_init_state.load(std::memory_order_relaxed);
+  if (st == 0) [[unlikely]] st = ::itc::cpu::InitStructInitState();
+  if (st != 2) [[unlikely]] return false;
+
+  const uint32_t dst = ctx.r3.u32;
+  if (dst & 0xFu) [[unlikely]] return false;
+  if (!detail::Straight(dst, 32080u)) [[unlikely]] return false;
+
+  const uint32_t fb0 = REX_RO_CFG_U32(0x82000A30, 0x3F800000u, REX_LOAD_D_U32(0x82000000u, 2608));
+  const uint32_t qbits = ::rex::ppc::QuietSingleBits(fb0);
+  const float f0 = float(::rex::ppc::SingleToDoublePure(fb0));
+  uint32_t f32bits;
+  std::memcpy(&f32bits, &f0, 4);
+
+  constexpr bool kIsFast = std::is_same_v<S, ::banjo::hot::Fast> || std::is_same_v<S, ::banjo::hot::Counting>;
+  uint8_t* const d = ::banjo::hot::Raw(base, dst);
+  if constexpr (kIsFast) {
+    std::memset(d, 0, 76u);
+    katamari::StoreW(d + 0u, 0x3F800000u);
+    katamari::StoreW(d + 20u, 0x3F800000u);
+    katamari::StoreW(d + 40u, 0x3F800000u);
+    katamari::StoreW(d + 60u, 0x3F800000u);
+    const uint32_t fbe = __builtin_bswap32(f32bits);
+    for (uint32_t i = 0; i < 2000u; ++i) {
+      std::memcpy(d + 92u + i * 16u, &fbe, 4);
+    }
+    ::banjo::hot::Card(base, dst, 32080u);
+  } else {
+    for (uint32_t off : {12u, 28u, 44u, 60u}) {
+      if (!s.Note(dst + off, 4u)) [[unlikely]] return true;
+      ::banjo::hot::Card(base, dst + off, 4u);
+      katamari::StoreW(d + off, qbits);
+    }
+    for (uint32_t off : {64u, 68u, 72u}) {
+      if (!s.Note(dst + off, 4u)) [[unlikely]] return true;
+      ::banjo::hot::Card(base, dst + off, 4u);
+      katamari::StoreW(d + off, 0u);
+    }
+    for (uint32_t row = 0; row < 4u; ++row) {
+      const uint32_t off = row * 16u;
+      if (!s.Note(dst + off, 16u)) [[unlikely]] return true;
+      ::banjo::hot::Card(base, dst + off, 16u);
+      std::memset(d + off, 0, 16u);
+      katamari::StoreW(d + off + row * 4u, 0x3F800000u);
+    }
+    for (uint32_t i = 0; i < 2000u; ++i) {
+      const uint32_t off = 92u + i * 16u;
+      if (!s.Note(dst + off, 4u)) [[unlikely]] return true;
+      ::banjo::hot::Card(base, dst + off, 4u);
+      katamari::StoreW(d + off, f32bits);
+    }
+  }
+  return true;
+}
+
+}  // namespace n_821298C0
 }  // namespace banjo::hand

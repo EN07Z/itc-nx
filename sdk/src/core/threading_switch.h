@@ -276,6 +276,8 @@ void RexSwitchWakeAddress(volatile uint32_t* word, int32_t count);
 int RexSwitchApplyNamedPriority(unsigned handle, const char* name);
 /* How many threads switch_thread_priorities has set (for the log). */
 unsigned RexSwitchNamedPrioritiesApplied(void);
+/* Registers xthread's lock callback so switch_thread_cores isn't overwritten by RexSetGuestThreadCoreLayout. */
+void RexSwitchRegisterLockGuestLayout(void (*fn)(void));
 
 #ifdef __cplusplus
 }

@@ -2,6 +2,7 @@
  * @file    gpu/render/textures.cpp
  */
 #include "renut_engine/gpu/render/textures.h"
+#include "renut_engine/gpu/render/untile_row.h"  // port 530
 #include <rex/latched_switch.h>  // port 459
 #include "renut_engine/gpu/stage_census.h"  // blur-nx (2026-11-17, the Renut audit's census)
 #include "renut_engine/gpu/host_batch.h"  // blur-nx (2026-11-18, the Renut host batch)
@@ -34,6 +35,9 @@
 #include "renut_engine/gpu/render/graphics_options.h"
 #include "renut_engine/gpu/backend/video.h"
 #include <rex/cvar.h>
+#if defined(PLUME_DEKO3D)
+#include <plume_deko3d.h>  // port 506: Deko3DReleaseEmptyImageChunks, Deko3DRegionGiveBack
+#endif
 
 // Port 397 (Fable 2 NX, 2026-11-26): a lock-driven texture's hash checked at every check, not only while watched (the 8
 // frames after an unlock) or when a verify is due. Fable 2's video decoder locks and unlocks a video's luma plane once
@@ -616,10 +620,34 @@ bool LockedSinceCheck(HostTexture &t) {
   return false;
 }
 
+// Port 529 (mw3-nx v1.0.1, its BUG-019A; hardened): a single-level 3D texture the CPU writes (not a resolve's) is hashed
+// whole. SampleHash reads its ends and eight 1 KB probes; Modern Warfare 3 rewrites its $model_lighting volume (512x256x4,
+// 2 MB) in places between them, so the old lighting stayed (black or flickering characters). Exact: the whole hash only
+// sees more changes. Its cost is a 3D texture's whole bytes when its cards (or no cards) say it may have changed.
+REXCVAR_DEFINE_BOOL(mw3_texture_3d_whole_hash, true, "Renut",
+                    "A single-level 3D texture the CPU writes is hashed whole, not by its sampled ends and probes "
+                    "(which missed Modern Warfare 3's lighting volume updates: black characters). false: sampled, as "
+                    "before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(mw3_untile_fused, true, "Renut",
+                    "A 2D tiled texture level kept as it is (8in32 4-byte or 8in16 8/16-byte blocks) is untiled and "
+                    "byte-swapped into the upload in one pass (port 530, from mw3-nx; the same bytes). false: copied in "
+                    "runs, then swapped, as before")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+// Whether a texture's check hashes it whole although its caller asked for the sampled hash (port 529).
+bool WholeHash3D(const TextureFetch &fetch, const HostTexture &t) {
+  static const bool on = REXCVAR_GET(mw3_texture_3d_whole_hash);
+  return on && fetch.Dimension() == TextureDimension::Tex3D && !t.gpu_written && t.mip_levels == 1;
+}
+
 // The content check's hash (SampleHash of a tiled texture, ContentHash of a linear one), or the last one taken when
 // the cards prove the bytes unchanged since: then the bytes are those hashed, and so would the hash be.
 uint64_t CheckedHash(const TextureFetch &fetch, HostTexture &t, bool sampled) {
   KnowGuestExtent(fetch, t);
+  if (sampled && WholeHash3D(fetch, t)) [[unlikely]]
+    sampled = false;  // port 529: the whole extent, as a linear texture's (the lock path below has nothing to add)
   const bool cards = banjo::renut_gpu::StoreCardsOn();
   if (sampled && LockWholeHash() && LockedSinceCheck(t)) [[unlikely]] {  // port 407: a CPU lock wrote it: the whole hash
     // Port 447 (2026-11-30; the user: "optimise 1-5 ... a little more"): port 407 returned the whole hash here, which
@@ -717,6 +745,18 @@ void ReadLevel(const TextureFormatInfo &info, const TextureFetch &fetch, const L
   // back, and there the upload ring is write-combined host memory (device-local through the BAR on a GTX 1080): a
   // 1024x1024 DXT1 level took 41 ms, a 2048x1024 DXT5 with its levels 142 ms, on the render thread. Through the row
   // buffer the staging is only written. deko3d's staging is CPU-cached: the Switch is unchanged.
+  // Port 530 (mw3-nx v1.0.1, its Round 8; render/untile_row.h): a 2D tiled level whose blocks are kept as they are,
+  // with the swaps 8in32 (4-byte blocks) or 8in16 (8 / 16-byte), untiled and swapped into the staging row in one pass.
+  // The same bytes (tools/tests/untile_row_test.cpp). It only writes the staging, so Vulkan's rule below (no reads of it)
+  // holds. mw3_untile_fused off: the runs and the swap pass below, as before.
+  static const bool fused_on = REXCVAR_GET(mw3_untile_fused);
+  if (fused_on && fetch.Tiled() && !is_3d && depth == 1 && src.z_offset == 0 &&
+      info.conversion == TexelConversion::Copy && hbpb == gbpb && UntileRowFits(gbpb, endian, src.x_blocks)) {
+    for (uint32_t y = 0; y < blocks_h; ++y)
+      UntileSwapRow2D(src.base, src.pitch_blocks, src.x_blocks, y + src.y_blocks, gbpb, bpb_log2, endian, blocks_w,
+                      dst + size_t(y) * dst_row_pitch);
+    return;
+  }
   static const bool staging_readable = !(IsVulkan() && REXCVAR_GET(renut_vulkan_upload_rows));
   const bool direct = staging_readable && info.conversion == TexelConversion::Copy && hbpb == gbpb;
   thread_local std::vector<uint8_t> t_row;
@@ -2266,26 +2306,31 @@ constexpr uint64_t kColdFrames = 120;
 constexpr uint64_t kColdFramesUrgent = 8;
 bool g_memory_pressure = false;  // the last check found less than the reserve left
 
-void EvictColdTexturesLocked(uint64_t reserve) {
+// Port 506 (dmc_devil-nx v1.0.1, 546fed5; dmc_upload_ring_reclaim): 'force', from ReclaimUploadMemoryLocked when an
+// upload chunk could not be made: the parked, pooled and cold textures go whatever the budget says (cold after
+// kColdFramesUrgent frames). Without force: as before.
+void EvictColdTexturesLocked(uint64_t reserve, bool force = false) {
   const bool slots = Video::TextureSlotsInUseLocked() >= kEvictPressureSlots;
   uint64_t left = 0, used = 0, budget = 0;
   bool low = false;
   if (!slots) {
     const GpuMemoryUsage memory = QueryGpuMemory(State().device.get());
-    if (!memory.valid)
+    if (memory.valid) {
+      // The device-local heaps where there are any (a PC's video memory); otherwise the shared ones.
+      const bool local = memory.local_budget != 0;
+      budget = local ? memory.local_budget : memory.shared_budget;
+      used = local ? memory.local_used : memory.shared_used;
+      left = budget > used ? budget - used : 0;
+    } else if (!force) {
       return;
-    // The device-local heaps where there are any (a PC's video memory); otherwise the shared ones.
-    const bool local = memory.local_budget != 0;
-    budget = local ? memory.local_budget : memory.shared_budget;
-    used = local ? memory.local_used : memory.shared_used;
-    if (!budget)
+    }
+    if (!force && !budget)
       return;
-    left = budget > used ? budget - used : 0;
     // sasrt-nx (2026-11-09, sasrt_memory_governor; port 58): while the heap and the GPU region are low, too (the budget
     // is the driver's figure, the governor's is what a block or an allocation can still have)
     low = banjo::renut_gpu::MemoryLow();
-    g_memory_pressure = left < reserve || low;
-    if (left >= reserve && !low)
+    g_memory_pressure = force || left < reserve || low;
+    if (!force && left >= reserve && !low)
       return;
     DropParkedTexturesLocked();  // port 168: the parked textures first
     // renut-ultimate (2026-11-17, port 148): blur_renut_texture_pool's kept images first (Video::DropTexturePoolLocked).
@@ -2297,7 +2342,8 @@ void EvictColdTexturesLocked(uint64_t reserve) {
     }
   }
   const uint64_t cold_frames =
-      !slots && (left < reserve / 2 || (low && banjo::renut_gpu::MemoryCritical())) ? kColdFramesUrgent : kColdFrames;
+      !slots && (force || left < reserve / 2 || (low && banjo::renut_gpu::MemoryCritical())) ? kColdFramesUrgent
+                                                                                              : kColdFrames;
   const bool keep_gpu_written = banjo::renut_gpu::KeepGpuWritten();
   std::vector<u32> cold;
   for (const auto &[va, t] : g_textures) {
@@ -2357,6 +2403,22 @@ void AdvanceTextureFrameLocked() {
       EvictColdTexturesLocked(reserve);
     }
   }
+}
+
+// Port 506 (dmc_upload_ring_reclaim): an upload chunk could not be made: cold, parked and pooled textures released
+// whatever the budget says, then deko3d's empty image chunks and the region's free top given back, so the next try finds
+// room.
+void ReclaimUploadMemoryLocked() {
+  static uint32_t logged = 0;
+  if (logged < 8 || (logged & (logged - 1)) == 0)
+    RGPU_WARN("Upload ring: an upload chunk could not be made: textures released and GPU memory given back "
+              "(dmc_upload_ring_reclaim; {} so far)", logged + 1);
+  ++logged;
+  EvictColdTexturesLocked(banjo::renut_gpu::TextureReserveBytes(), true);
+#if defined(PLUME_DEKO3D)
+  plume::Deko3DReleaseEmptyImageChunks();
+  plume::Deko3DRegionGiveBack();
+#endif
 }
 
 void ReleaseHostTexturesInMemoryLocked(u32 physical, u32 size) {
@@ -2562,6 +2624,40 @@ void TransitionTextureLocked(HostTexture *texture, plume::RenderTextureLayout la
   texture->layout = layout;
 }
 
+// Port 569 (textures.h).
+TextureIntHost TextureIntHostOf(plume::RenderFormat format) {
+  using F = plume::RenderFormat;
+  switch (format) {
+  case F::R8_UNORM:
+  case F::R8G8_UNORM:
+  case F::R8G8B8A8_UNORM:
+  case F::B8G8R8A8_UNORM:
+  case F::R4G4B4A4_UNORM:
+  case F::R16_UNORM:
+  case F::R16G16_UNORM:
+  case F::R16G16B16A16_UNORM:
+    return TextureIntHost::Unorm;
+  case F::R8_SNORM:
+  case F::R8G8_SNORM:
+  case F::R8G8B8A8_SNORM:
+  case F::R16_SNORM:
+  case F::R16G16_SNORM:
+  case F::R16G16B16A16_SNORM:
+    return TextureIntHost::Snorm;
+  default:
+    return TextureIntHost::Other;
+  }
+}
+uint32_t TextureDataSources(plume::RenderFormat format) {
+  if (SingleComponent(format))
+    return 0xFu;
+  if (TwoComponent(format)) {
+    static const bool repeated = REXCVAR_GET(renut_two_component_swizzle);
+    return repeated ? 0xFu : 0x3u;
+  }
+  return 0xFu;
+}
+
 TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetch, BindEffects *fx) {
   TextureBinding binding;
   binding.dimension = HostDimension(device_fetch);
@@ -2665,12 +2761,15 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
     }
     binding.dimension = resolved->dimension;
     binding.slot = SlotForSwizzle(*resolved, swizzle);
+    binding.host_format = resolved->words ? plume::RenderFormat::UNKNOWN : resolved->host_format;  // port 569
     // banjo-nx (2026-10-19, banjo_deko3d_depth_handover): its content where it is.
     if (resolved->handed_from || resolved->held_current) {
       const uint32_t handed = DepthHandOverSlotLocked(
           *resolved, SwizzleMapping(swizzle, resolved->view_swap_red_blue, resolved->host_format), fx);
-      if (handed != UINT32_MAX)
+      if (handed != UINT32_MAX) {
         binding.slot = handed;
+        binding.host_format = plume::RenderFormat::UNKNOWN;  // port 569: another image's
+      }
     }
     if (resolved->stacked) {  // ssasr-nx (2026-12-01, ssasr_cascade_layers): its slices in the cascades' array
       const uint32_t layered = CascadeLayersSlotLocked(
@@ -2897,6 +2996,7 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
                           DmcWantHardwareSrgbRgba8(fetch, t, depth_source != nullptr, stacked_source != nullptr));
   binding.slot = SlotForSwizzle(t, swizzle, want_srgb);
   binding.hw_srgb = want_srgb && binding.slot != t.slot;
+  binding.host_format = t.words ? plume::RenderFormat::UNKNOWN : t.host_format;  // port 569
   // banjo-nx (2026-10-19, banjo_deko3d_depth_handover): its content where it is.
   if (t.handed_from || t.held_current) {
     const uint32_t handed = DepthHandOverSlotLocked(
@@ -2904,6 +3004,7 @@ TextureBinding BindTextureLocked(u32 texture_va, const TextureFetch &device_fetc
     if (handed != UINT32_MAX) {
       binding.slot = handed;
       binding.hw_srgb = false;
+      binding.host_format = plume::RenderFormat::UNKNOWN;  // port 569: another image's
     }
   }
   if (t.stacked) {  // ssasr-nx (2026-12-01, ssasr_cascade_layers): its slices in the cascades' array

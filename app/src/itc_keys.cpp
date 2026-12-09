@@ -176,11 +176,33 @@ REXCVAR_DEFINE_BOOL(itc_hand_ring_alloc, true, "ITC/CPU",
                     "unused context write-backs, and checks its page card once; slow path falls back")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+REXCVAR_DEFINE_BOOL(itc_hand_nrv2e, true, "ITC/CPU",
+                    "Hand-written native of UCL NRV2E decompressor (sub_822947F8): 32-bit LE bit refills, "
+                    "memcpy/memset match copies, single card mark per output buffer")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+REXCVAR_DEFINE_BOOL(itc_hand_struct_init, true, "ITC/CPU",
+                    "Hand-written native of large 2000-element struct initializer (sub_821298C0): "
+                    "direct identity header + strided float fill with a single card mark")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
 namespace itc::cpu {
 std::atomic<uint8_t> g_ring_alloc_state{0};
 uint8_t InitRingAllocState() {
   const uint8_t s = REXCVAR_GET(itc_hand_ring_alloc) ? 2 : 1;
   g_ring_alloc_state.store(s, std::memory_order_relaxed);
+  return s;
+}
+std::atomic<uint8_t> g_nrv2e_state{0};
+uint8_t InitNrv2eState() {
+  const uint8_t s = REXCVAR_GET(itc_hand_nrv2e) ? 2 : 1;
+  g_nrv2e_state.store(s, std::memory_order_relaxed);
+  return s;
+}
+std::atomic<uint8_t> g_struct_init_state{0};
+uint8_t InitStructInitState() {
+  const uint8_t s = REXCVAR_GET(itc_hand_struct_init) ? 2 : 1;
+  g_struct_init_state.store(s, std::memory_order_relaxed);
   return s;
 }
 }  // namespace itc::cpu

@@ -1,6 +1,8 @@
 # itc-nx (Port 504): hand-written natives in app/src/cpu/hot/banjo_hand_natives.h.
-8258CAA0 exact=r1,r3,r4,r5,r6,r7,r8,r14,r15,r16,r17,r18,r19,r20,r21,r22,r23,r24,r25,r26,r27,r28,r29,r30,r31   # Genki 16-byte ring allocator (Main XThread rank 1, ~20% samples; fast path leaves r9-r12/cr6 untouched, slow path falls back)
+8258CAA0 exact=r1,r3,r4,r5,r6,r7,r8,r14,r15,r16,r17,r18,r19,r20,r21,r22,r23,r24,r25,r26,r27,r28,r29,r30,r31 fast_in=r1,r3,r4 fast_out=r3   # Genki 16-byte ring allocator (Main XThread rank 1, ~20% samples; fast path leaves r9-r12/cr6 untouched, slow path falls back)
 825A7410 exact=r3   # XDK C runtime memcpy (Main XThread #2, ~7% samples; leaves r0,r4-r12 untouched)
 825A71D0            # XDK C runtime memset (leaves r0,r4-r6 untouched)
 8209BD50            # XNA Math XMMatrixMultiply (Main XThread #1, ~8% samples)
 820AB560            # XNA Math XMVector4Transform (Main XThread ~3.6% samples)
+822947F8 exact=r3   # UCL NRV2E decompressor (XT@8258DE50#7A3 62.6% samples; returns status in r3, writes out_len)
+821298C0            # Large struct initializer + 2000x float 1.0f fill (Main XThread ~7.3% samples)

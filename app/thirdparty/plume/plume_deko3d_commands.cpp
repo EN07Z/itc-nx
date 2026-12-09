@@ -2215,7 +2215,59 @@ namespace plume {
 
     void Deko3DCommandList::buildBottomLevelAS(const RenderAccelerationStructure *, RenderBufferReference, const RenderBottomLevelASBuildInfo &) {}
     void Deko3DCommandList::buildTopLevelAS(const RenderAccelerationStructure *, RenderBufferReference, RenderBufferReference, const RenderTopLevelASBuildInfo &) {}
-    void Deko3DCommandList::discardTexture(const RenderTexture *) {}
+    // Port 558 (watchdogs-nx's plume-deko3d-uam-size-guard.patch, 2026-12-03; Deko3DOptions::discardClears): renut calls
+    // this for a target it has just made (no defined content yet; D3D12 wants it discarded or cleared). Off, nothing is
+    // done and the target holds whatever its memory held (on the console, a reused target's old tiles showed through
+    // Watch Dogs' and Far Cry 4's menus as stripes). On, it is cleared as resolvePendingDepth binds a view: the target alone,
+    // the whole of it, then the bound framebuffer again; a compressed depth target is decompressed after its clear, so no
+    // compressed tiles and no pending resolve are left. 2D and 2D multisampled colour and depth targets only.
+    void Deko3DCommandList::discardTexture(const RenderTexture *texture) {
+        if (!Deko3DGetOptions().discardClears)
+            return;
+        const Deko3DTexture *t = static_cast<const Deko3DTexture *>(texture);
+        if (!t || !t->valid || (t->type != DkImageType_2D && t->type != DkImageType_2DMS))
+            return;
+        const bool depth = (t->desc.flags & RenderTextureFlag::DEPTH_TARGET) != 0;
+        if (!depth && !(t->desc.flags & RenderTextureFlag::RENDER_TARGET))
+            return;
+        flushBarriers();
+        markUsed(t);
+        if (g_deko3dTrace)
+            Deko3DTraceToken("Cx");
+        const DkImageView view = t->defaultView();
+        if (depth) {
+            dkCmdBufBindRenderTargets(cmd, nullptr, 0, &view);
+        } else {
+            const DkImageView *colors[1] = {&view};
+            dkCmdBufBindRenderTargets(cmd, colors, 1, nullptr);
+        }
+        boundTargetsSerial = 0;  // sameTargetsKept: the GPU has this one bound now
+        workSinceFragmentWait = true;
+        const DkScissor all = {0, 0, 16384, 16384};
+        dkCmdBufSetScissors(cmd, 0, &all, 1);
+        if (depth) {
+            dkCmdBufClearDepthStencil(cmd, true, 1.0f, 0xFF, 0);
+            if (t->compressed) {
+                dkCmdBufResolveDepthValues(cmd);  // the clear's compressed tiles, decompressed here
+            }
+            t->depthUnresolved = false;
+            t->depthPending = false;
+        } else {
+            dkCmdBufClearColorFloat(cmd, 0, DkColorMask_RGBA, 0.0f, 0.0f, 0.0f, 0.0f);
+        }
+        restoreScissors();
+        if (framebuffer) {
+            const DkImageView *colors[8];
+            for (uint32_t i = 0; i < framebuffer->colorCount; i++)
+                colors[i] = &framebuffer->colors[i];
+            dkCmdBufBindRenderTargets(cmd, colors, framebuffer->colorCount, framebuffer->hasDepth ? &framebuffer->depth : nullptr);
+            boundTargetsSerial = framebuffer->serial;
+        } else {
+            dkCmdBufBindRenderTargets(cmd, nullptr, 0, nullptr);
+        }
+        Deko3DStats &st = GetDeko3DStats();
+        st.discardClears.store(st.discardClears.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    }
     void Deko3DCommandList::resetQueryPool(const RenderQueryPool *, uint32_t, uint32_t) {}
 
     void Deko3DCommandList::writeTimestamp(const RenderQueryPool *queryPool, uint32_t queryIndex) {
@@ -2674,6 +2726,18 @@ namespace plume {
             const uint32_t size = uint32_t(dkImageLayoutGetSize(&t->layout));
             const uint32_t align = dkImageLayoutGetAlignment(&t->layout);
             DkMemBlock block = device->makeBlock(alignUp(size, std::max<uint32_t>(align, DK_MEMBLOCK_ALIGNMENT)), DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image, "swapchain image");
+            if (!block) {
+                // sasrt-nx (2026-12-02; the 1.0.x crash log on the user's card: dkImageInitialize on a null block here,
+                // the heap out): no swapchain this time. makeBlock raised the memory emergency (the renderer frees what
+                // it can at its next frame); the present is skipped and the next one tries again (needsResize).
+                logf("swapchain image %u of %ux%u: no memory block for %u KiB; tried again at the next present", i, w, h,
+                     size >> 10);
+                textures.clear();
+                for (DkMemBlock b : blocks)
+                    device->destroyBlock(b);
+                blocks.clear();
+                return false;
+            }
             blocks.push_back(block);
             dkImageInitialize(&t->image, &t->layout, block, 0);
             t->valid = true;

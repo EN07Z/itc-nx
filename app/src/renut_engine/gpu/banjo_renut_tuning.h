@@ -352,6 +352,7 @@ bool Deko3DGpuRegionOn();  // banjo-nx (2026-10-28, h10): banjo_deko3d_gpu_regio
 // banjo_deko3d_barrier_merge / _lean (2026-10-19, GPU): fewer pipeline drains and texture cache invalidations.
 bool Deko3DBarrierMergeOn();
 bool Deko3DBarrierLeanOn();
+bool DepthWriteAfterReadIdleOn();  // port 587 (ds2-nx 4a53af4): ds2_depth_write_after_read_idle
 bool Deko3DVtxDedupeOn();  // banjo-nx (2026-10-26)
 bool Deko3DTextureSkipOn();  // banjo-nx (2026-10-27)
 bool Deko3DProvisionalCountOn();  // banjo-nx (2026-10-28): banjo_deko3d_provisional_count
@@ -391,6 +392,14 @@ bool ProgressiveSubmitOn();  // port 164 (banjo_deko3d_progressive_submit)
 // (target 19). Its preset (1 medium, 2 high), luma threshold and the composite's pixel shaders (hex, comma separated).
 bool SmaaOn();
 bool FxaaOn();  // single-pass FXAA 3.11 on opaque 8-bit composite instead of 3-pass SMAA
+// Port 540 (pgr3-nx): MSAA and SMAA per console mode. MsaaPerMode / SmaaPerMode: the per-mode keys (msaa_level_handheld /
+// _docked, banjo_renut_smaa_handheld / _docked) rule (decided once; false for a config that sets only msaa_level /
+// banjo_renut_smaa, or with renut_msaa_smaa_per_mode off); the game menu shows a row for each mode then.
+// NoteConsoleMode: the console's mode as latched at this frame (render/surfaces.cpp), so SmaaOn stays a load.
+bool MsaaPerMode();
+bool SmaaPerMode();
+void NoteConsoleMode(bool docked);
+bool ConsoleModeDocked();  // that latched mode (asked directly before the first latch)
 int SmaaQuality();
 double SmaaThreshold();
 std::string SmaaAfterPsList();

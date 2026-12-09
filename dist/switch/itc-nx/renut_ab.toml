@@ -5,8 +5,12 @@ gpu_plugin = ""
 banjo_renderer = "renut"
 renut_gpu_backend = "deko3d"
 masseffect_renderer_native = false
+banjo_renut_smaa = false
 banjo_renut_smaa_after_ps = "60025B9099AE93EA"
 banjo_renut_fxaa = true
+msaa_level = 2
+input_xbox_layout = false
+banjo_show_fps = false
 banjo_renut_display_height_docked = 1080
 banjo_renut_render_height_docked = 1080
 banjo_renut_dynamic_resolution_docked = false
@@ -16,7 +20,13 @@ banjo_renut_dynamic_resolution_handheld = false
 banjo_renut_dynamic_gpu_ms = 32.5
 renut_delta_layout_guard = 0
 banjo_renut_tags_check = 256
-banjo_deko3d_uam_pressure = true
+banjo_deko3d_uam_pressure = false
+renut_format_7e3_rg11b10 = true
+banjo_deko3d_float_depth_unorm24 = true
+ssasr_gpu_preshader = false
+ssasr_gpu_preshader_rcp = false
+renut_edram_stencil = false
+ssasr_renut_host50_mark_check = 2048
 asura_renut_clear_binds_cleared_only = true
 deadpool_drop_unused_depth = true
 banjo_renut_deferred_chain = true
@@ -29,8 +39,11 @@ asura_guest_workers_round_robin = false
 ssasr_submit_worker = false
 sasrt_gpu_vs_input_mask = true
 audio_switch_pump_pairs = true
-switch_thread_cores = "@8258DE50=0x4,@8245BE08=0x4,@8245BED0=0x4"
-switch_yield_spin = 64
+kernel_handle_lookup_striped = true
+switch_thread_cores = "Audio Worker=0x1,@8245BE08=0x1,@8245BED0=0x1,@8258DE50=0x5@2,@824908D0=0x5@2"
+switch_thread_priorities = "@8245BE08=0x2D,@8245BED0=0x2E"
+sasrt_compile_threads_core = 0
+switch_yield_spin = 16
 
 sasrt_gpu_skip_inert_draws = false
 banjo_renut_stream_redeem = false
