@@ -55,13 +55,13 @@ Features:
 - **[renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base)** by **[ChanseyIsTheBest](https://github.com/ChanseyIsTheBest)** — the base
   tree, renderer fixes, CPU passes, and packaging/installer framework (`renut-nx`, `katamari-nx`, `kameo-nx`, `rr6-nx`,
   `sasrt-nx`, `sa2-nx`, `blur-nx`, `vivapinata-nx`, `banjo-nx`, and the other ports).
-- **reNut** by [masterspike52](https://github.com/masterspike52/reNut): the Direct3D-level renderer. Its author permits
+- **[reNut](https://github.com/masterspike52/reNut)** by [masterspike52](https://github.com/masterspike52/reNut): the Direct3D-level renderer. Its author permits
   reuse in these ports.
 - **[ReXGlue](https://github.com/rexglue/rexglue-sdk)** by Tom Clay and the **[Xenia](https://xenia.jp)** team, with
   **nfsmw-nx** by [StevensND](https://github.com/StevensND/nfsmw-nx) and **masseffect-nx** by
   [nebadasSwifty](https://github.com/nebadasSwifty/masseffect-nx).
 - **[XenosRecomp](https://github.com/hedge-dev/XenosRecomp)**, **[plume](https://github.com/renderbag/plume)**,
-  **deko3d** & **uam** by fincs (with SwitchWakerHD patches), **[devkitPro](https://devkitpro.org)**,
+  **[deko3d](https://github.com/devkitPro/deko3d)** & **uam** by fincs (with SwitchWakerHD patches), **[devkitPro](https://devkitpro.org)**,
   **[switchbrew](https://github.com/switchbrew/libnx)**, and **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) has the full list and each project's license. GPL-3.0 where the sources
