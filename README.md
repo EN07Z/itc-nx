@@ -8,8 +8,7 @@ An unofficial native port of the Xbox 360 game **Import Tuner Challenge** (*Shut
 made by static recompilation with [ReXGlue](https://github.com/rexglue/rexglue-sdk) and drawn by
 [reNut](https://github.com/masterspike52/reNut)'s renderer on deko3d. No emulator. There is a PC build too.
 
-This repository contains no game files. You need your own copy of the game: the Xbox 360 disc (there is no title update
-or DLC).
+This repository contains no game files. You need your own copy of the game: the Xbox 360 disc.
 
 ## Playing it on the Switch
 
