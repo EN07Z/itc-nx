@@ -51,6 +51,7 @@ Features:
 
 ## Credits and license
 
+- Genki Co., Ltd. — for making this underrated gem of a game
 - **[renut_nx_ultimate_base](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base)** by **[ChanseyIsTheBest](https://github.com/ChanseyIsTheBest)** — the base
   tree, renderer fixes, CPU passes, and packaging/installer framework (`renut-nx`, `katamari-nx`, `kameo-nx`, `rr6-nx`,
   `sasrt-nx`, `sa2-nx`, `blur-nx`, `vivapinata-nx`, `banjo-nx`, and the other ports).
